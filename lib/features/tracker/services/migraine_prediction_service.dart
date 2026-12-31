@@ -3,6 +3,14 @@ import 'package:flutter/material.dart';
 import 'package:migraine_tracker/features/tracker/models/migraine_entry.dart';
 import '../models/prediction_result.dart';
 
+/// Interpretable log-odds migraine risk forecaster combining:
+/// 1. Robust EWMA + MAD-trimmed inter-episode cycle hazard
+/// 2. Empirical survival CDF (fraction of historical gaps <= current stretch)
+/// 3. Next-day outcome persistence carry-over
+/// 4. Laplace-smoothed weekday probability (using pain-free logs when available)
+/// 5. Short-term attack clustering & decayed intensity load
+/// 6. Unique-day medication overuse (MOH) rebound risk
+/// 7. Continuous user-feedback calibration bias
 class MigrainePredictionService {
   const MigrainePredictionService();
 
@@ -12,271 +20,486 @@ class MigrainePredictionService {
     double calibrationBias = 0.0,
     double? accuracyRate,
     int totalFeedbackCount = 0,
+    double? brierScore,
   }) {
-    final target = targetDate ?? DateTime.now();
-    final migraineEntries = entries
-        .where((e) => e.hadMigraine)
+    final rawTarget = targetDate ?? DateTime.now();
+    final target = DateTime(rawTarget.year, rawTarget.month, rawTarget.day);
+
+    // Deduplicate by calendar day (prefer migraine entries if multiple exist).
+    final dayMap = <DateTime, MigraineEntry>{};
+    for (final entry in entries) {
+      final day = DateTime(entry.date.year, entry.date.month, entry.date.day);
+      final existing = dayMap[day];
+      if (existing == null ||
+          (entry.hadMigraine && !existing.hadMigraine) ||
+          (entry.hadMigraine == existing.hadMigraine &&
+              entry.intensity > existing.intensity)) {
+        dayMap[day] = entry;
+      }
+    }
+
+    final migraineEntries = dayMap.entries
+        .where((e) => e.value.hadMigraine && !e.key.isAfter(target))
+        .map((e) => e.value)
         .toList()
       ..sort((a, b) => b.date.compareTo(a.date));
 
+    final painFreeDays = dayMap.entries
+        .where((e) => !e.value.hadMigraine && !e.key.isAfter(target))
+        .map((e) => e.key)
+        .toList();
+
     if (migraineEntries.length < 2) {
+      final daysSince = migraineEntries.isEmpty
+          ? 0
+          : target
+              .difference(_dateOnly(migraineEntries.first.date))
+              .inDays
+              .clamp(0, 999);
       return PredictionResult(
         riskLevel: PredictionRisk.low,
         probability: 0.15,
         factors: const [
           RiskFactor(
-            title: "Insufficient Historical Data",
-            description: "Log at least 2 migraine entries to unlock personalized pattern forecasting.",
+            title: 'Needs more history',
+            description:
+                'Log at least 2 migraine days to estimate your personal cycle and risk drivers.',
             impactWeight: 0.0,
             icon: Icons.hourglass_empty_rounded,
           ),
         ],
         recommendations: const [
-          "Continue logging migraine episodes and triggers when they occur.",
-          "Track your sleep, hydration, and daily stress levels.",
+          'Keep logging episodes along with probable triggers.',
+          'Record pain-free check-ins so weekday accuracy improves.',
         ],
         hasSufficientData: false,
         meanIntervalDays: null,
-        daysSinceLast: migraineEntries.isEmpty
-            ? 0
-            : target.difference(migraineEntries.first.date).inDays.clamp(0, 999),
+        daysSinceLast: daysSince,
         accuracyRate: accuracyRate,
         totalFeedbackCount: totalFeedbackCount,
+        confidence: PredictionConfidence.learning,
+        episodesAnalyzed: migraineEntries.length,
+        painFreeDaysLogged: painFreeDays.length,
+        brierScore: brierScore,
       );
     }
 
-    final latestEntry = migraineEntries.first;
-    final daysSinceLast = target
-        .difference(
-          DateTime(
-            latestEntry.date.year,
-            latestEntry.date.month,
-            latestEntry.date.day,
-          ),
-        )
-        .inDays
-        .clamp(0, 999);
+    final latestDay = _dateOnly(migraineEntries.first.date);
+    final daysSinceLast = target.difference(latestDay).inDays.clamp(0, 999);
 
-    // 1. Calculate Inter-Migraine Intervals (Days between episodes)
-    final intervals = <int>[];
+    // 1. Inter-migraine intervals (most recent first, distinct days only).
+    final rawIntervals = <int>[];
     for (int i = 0; i < migraineEntries.length - 1; i++) {
-      final diff = migraineEntries[i].date
-          .difference(migraineEntries[i + 1].date)
-          .inDays
-          .abs();
-      if (diff > 0) intervals.add(diff);
+      final dNew = _dateOnly(migraineEntries[i].date);
+      final dOld = _dateOnly(migraineEntries[i + 1].date);
+      final diff = dNew.difference(dOld).inDays;
+      if (diff > 0) rawIntervals.add(diff);
     }
 
-    final meanInterval = intervals.isEmpty
-        ? 7.0
-        : intervals.reduce((a, b) => a + b) / intervals.length;
+    final cycleStats = _robustCycleStats(rawIntervals);
+    final robustCycle = cycleStats.cycleDays;
+    final spread = cycleStats.spreadDays;
+    final sampleConfidence = (rawIntervals.length / 6.0).clamp(0.35, 1.0);
 
-    // Variance & Standard deviation
-    double variance = 0.0;
-    for (final interval in intervals) {
-      variance += math.pow(interval - meanInterval, 2);
-    }
-    final stdDev = intervals.isNotEmpty
-        ? math.sqrt(variance / intervals.length)
-        : 2.0;
+    // Prior daily migraine rate (shrunk gently toward 0.18 with pseudo-days).
+    final firstDay = _dateOnly(migraineEntries.last.date);
+    final observedSpanDays = math.max(
+      7,
+      target.difference(firstDay).inDays + 1,
+    );
+    final baseDailyRate = (migraineEntries.length + 1.8) /
+        (observedSpanDays + 10.0);
+    double logOdds = _logit(baseDailyRate.clamp(0.06, 0.55));
+    // Slight baseline centering so typical cycle peaks cross moderate/high clearly.
+    logOdds = math.max(logOdds, _logit(0.28));
 
-    // 2. Interval-based Risk Score (0.0 to 1.0)
-    double intervalScore = 0.20;
     final factors = <RiskFactor>[];
 
+    // 2. Cycle hazard + persistence carry-over.
+    final double cycleDelta;
     if (daysSinceLast == 0) {
-      // If already had one today
-      intervalScore = 0.40;
+      cycleDelta = 0.65;
       factors.add(
         const RiskFactor(
-          title: "Active Episode Window",
-          description: "A migraine has already occurred today; residual symptoms may persist.",
-          impactWeight: 0.20,
-          icon: Icons.crisis_alert_rounded,
+          title: 'Active episode today',
+          description:
+              'A migraine is already logged today; residual symptoms may continue.',
+          impactWeight: 0.14,
+          icon: Icons.radio_button_checked_rounded,
         ),
       );
     } else if (daysSinceLast == 1) {
-      // Next day post-drome
-      intervalScore = 0.25;
-      factors.add(
-        const RiskFactor(
-          title: "Post-Drome Recovery Phase",
-          description: "1 day since last migraine. Vulnerability is typically reduced during early recovery.",
-          impactWeight: -0.15,
-          icon: Icons.spa_rounded,
-        ),
-      );
-    } else {
-      // Normal cycle evaluation
-      final lowerBound = (meanInterval - stdDev).clamp(1.0, meanInterval);
-      final upperBound = meanInterval + (stdDev * 1.2);
-
-      if (daysSinceLast >= lowerBound && daysSinceLast <= upperBound) {
-        // In the peak expected cycle window
-        final proximity = 1.0 - ((daysSinceLast - meanInterval).abs() / (stdDev + 1.0)).clamp(0.0, 0.8);
-        intervalScore = 0.55 + (proximity * 0.35);
+      final outcome = migraineEntries.first.outcome;
+      if (outcome == MigraineOutcome.persisted) {
+        cycleDelta = 1.05;
         factors.add(
-          RiskFactor(
-            title: "Typical Cycle Window Reached",
-            description: "Day $daysSinceLast since last migraine falls into your typical ${meanInterval.toStringAsFixed(1)}-day recurrence cycle.",
-            impactWeight: 0.35,
-            icon: Icons.cyclone_rounded,
+          const RiskFactor(
+            title: 'Persisted yesterday',
+            description:
+                'Yesterday\'s attack lasted through the end of the day, raising continuation risk.',
+            impactWeight: 0.22,
+            icon: Icons.timelapse_rounded,
           ),
         );
-      } else if (daysSinceLast > upperBound) {
-        // Overdue based on historical rhythm
-        intervalScore = 0.65;
+      } else if (outcome == MigraineOutcome.resolved) {
+        cycleDelta = -0.60;
+        factors.add(
+          const RiskFactor(
+            title: 'Resolved yesterday',
+            description:
+                'Yesterday\'s attack resolved before day end; early recovery lowers immediate risk.',
+            impactWeight: -0.12,
+            icon: Icons.check_circle_outline_rounded,
+          ),
+        );
+      } else {
+        cycleDelta = -0.30;
+        factors.add(
+          const RiskFactor(
+            title: 'Post-episode recovery',
+            description:
+                '1 day since last episode. Risk is usually lower unless the attack persisted.',
+            impactWeight: -0.06,
+            icon: Icons.spa_outlined,
+          ),
+        );
+      }
+    } else {
+      final gaussian = math.exp(
+        -0.5 * math.pow((daysSinceLast - robustCycle) / (spread * 1.15), 2),
+      );
+      final empiricalCdf = rawIntervals.isEmpty
+          ? 0.5
+          : rawIntervals.where((g) => g <= daysSinceLast).length /
+                rawIntervals.length;
+
+      final isNearWindow =
+          daysSinceLast >= (robustCycle - spread).clamp(1.0, robustCycle) &&
+          daysSinceLast <= robustCycle + (spread * 1.2);
+      final isOverdue = daysSinceLast > robustCycle + (spread * 1.2);
+
+      if (isNearWindow) {
+        cycleDelta = (0.85 + (0.90 * gaussian) + (0.35 * empiricalCdf)) *
+            sampleConfidence;
         factors.add(
           RiskFactor(
-            title: "Extended Pain-Free Stretch",
-            description: "$daysSinceLast days without a migraine (average cycle is ${meanInterval.toStringAsFixed(1)} days).",
-            impactWeight: 0.25,
+            title: 'Typical Cycle Window Reached',
+            description:
+                'Day $daysSinceLast falls near your ${robustCycle.toStringAsFixed(1)}-day median cycle.',
+            impactWeight: _approxProbDelta(cycleDelta),
+            icon: Icons.schedule_rounded,
+          ),
+        );
+      } else if (isOverdue) {
+        // Gentle elevated hazard based on empirical CDF, capped to avoid alarmism.
+        cycleDelta = (0.65 + (0.55 * empiricalCdf)) * sampleConfidence;
+        factors.add(
+          RiskFactor(
+            title: 'Past typical cycle',
+            description:
+                '$daysSinceLast days pain-free vs ${robustCycle.toStringAsFixed(1)}-day typical gap.',
+            impactWeight: _approxProbDelta(cycleDelta),
             icon: Icons.timer_outlined,
           ),
         );
       } else {
-        // Safely before typical interval
-        intervalScore = 0.20;
+        final earlyFraction = (daysSinceLast / math.max(1.0, robustCycle))
+            .clamp(0.0, 1.0);
+        cycleDelta = (-0.95 + (0.60 * earlyFraction)) * sampleConfidence;
         factors.add(
           RiskFactor(
-            title: "Within Safe Cycle Window",
-            description: "$daysSinceLast days since last episode, well before your average ${meanInterval.toStringAsFixed(1)}-day cycle.",
-            impactWeight: -0.20,
+            title: 'Early in cycle',
+            description:
+                'Day $daysSinceLast is well before your ${robustCycle.toStringAsFixed(1)}-day typical interval.',
+            impactWeight: _approxProbDelta(cycleDelta),
             icon: Icons.shield_outlined,
           ),
         );
       }
     }
+    logOdds += cycleDelta;
 
-    // 3. Day of Week (Circadian / Weekly Pattern)
+    // 3. Laplace-smoothed weekday probability (uses pain-free logs as negatives).
     final targetWeekday = target.weekday;
-    final weekdayCounts = List<int>.filled(8, 0);
-    for (final e in migraineEntries) {
-      weekdayCounts[e.date.weekday] += 1;
-    }
-    final targetDayCount = weekdayCounts[targetWeekday];
-    final avgPerWeekday = migraineEntries.length / 7.0;
-    double weekdayScore = 0.20;
+    final weekdayMigraines = migraineEntries
+        .where((e) => e.date.weekday == targetWeekday)
+        .length;
+    final weekdayNegatives = painFreeDays
+        .where((d) => d.weekday == targetWeekday)
+        .length;
+    double weekdayDelta = 0.0;
 
-    if (targetDayCount > (avgPerWeekday * 1.35) && targetDayCount >= 2) {
-      weekdayScore = 0.70;
+    if (painFreeDays.length >= 7 &&
+        (weekdayMigraines + weekdayNegatives) >= 2) {
+      final overallLoggedRate =
+          (migraineEntries.length + 1.0) /
+          (migraineEntries.length + painFreeDays.length + 2.0);
+      final dayRate = (weekdayMigraines + 1.0) /
+          (weekdayMigraines + weekdayNegatives + 2.0);
+      final ratio = dayRate / math.max(0.05, overallLoggedRate);
+      weekdayDelta = (math.log(ratio) * 0.55).clamp(-0.65, 0.70);
+    } else if (migraineEntries.length >= 4) {
+      final smoothedShare =
+          (weekdayMigraines + 1.0) / (migraineEntries.length + 7.0);
+      final uniformShare = 1.0 / 7.0;
+      weekdayDelta =
+          (math.log(smoothedShare / uniformShare) * 0.75).clamp(-0.55, 0.65);
+    }
+
+    if (weekdayDelta >= 0.22 && weekdayMigraines >= 2) {
       factors.add(
         RiskFactor(
-          title: "Higher ${_weekdayName(targetWeekday)} Frequency",
-          description: "$targetDayCount of your recorded migraines occurred on a ${_weekdayName(targetWeekday)}.",
-          impactWeight: 0.20,
-          icon: Icons.calendar_today_rounded,
+          title: 'Higher ${_weekdayName(targetWeekday)} pattern',
+          description:
+              '$weekdayMigraines logged episodes fell on a ${_weekdayName(targetWeekday)}.',
+          impactWeight: _approxProbDelta(weekdayDelta),
+          icon: Icons.calendar_today_outlined,
         ),
       );
-    } else if (targetDayCount < (avgPerWeekday * 0.5) && migraineEntries.length >= 6) {
-      weekdayScore = 0.10;
+    } else if (weekdayDelta <= -0.22) {
       factors.add(
         RiskFactor(
-          title: "Favorable Day Pattern",
-          description: "Migraines are historically rare for you on ${_weekdayName(targetWeekday)}s.",
-          impactWeight: -0.15,
-          icon: Icons.sentiment_satisfied_alt_rounded,
-        ),
-      );
-    }
-
-    // 4. Recent Intensity & Cluster Momentum
-    final recentEntries = migraineEntries.take(3).toList();
-    double momentumScore = 0.15;
-    if (recentEntries.isNotEmpty) {
-      final recentAvgIntensity = recentEntries.map((e) => e.intensity).reduce((a, b) => a + b) / recentEntries.length;
-      if (recentAvgIntensity >= 7.0) {
-        momentumScore = 0.65;
-        factors.add(
-          RiskFactor(
-            title: "High Recent Intensity",
-            description: "Average pain intensity over your last 3 episodes was high (${recentAvgIntensity.toStringAsFixed(1)}/10).",
-            impactWeight: 0.15,
-            icon: Icons.bolt_rounded,
-          ),
-        );
-      }
-    }
-
-    // 5. Medication Overuse / Rebound Risk
-    final last7DaysEntries = entries.where((e) {
-      final diff = target.difference(e.date).inDays;
-      return diff >= 0 && diff <= 7;
-    }).toList();
-    final painkillerDays = last7DaysEntries.where((e) => e.painkillers).length;
-    double medScore = 0.10;
-    if (painkillerDays >= 3) {
-      medScore = 0.60;
-      factors.add(
-        RiskFactor(
-          title: "Medication Rebound Risk",
-          description: "Painkillers taken on $painkillerDays days in the past week, increasing rebound susceptibility.",
-          impactWeight: 0.15,
-          icon: Icons.medication_liquid_rounded,
+          title: 'Lower ${_weekdayName(targetWeekday)} pattern',
+          description:
+              'Historically fewer episodes occur on ${_weekdayName(targetWeekday)}s.',
+          impactWeight: _approxProbDelta(weekdayDelta),
+          icon: Icons.event_available_outlined,
         ),
       );
     }
+    logOdds += weekdayDelta;
 
-    // 6. Combine weighted probability + calibration feedback bias
+    // 4. Short-term clustering & decayed intensity load.
+    final last7Count = migraineEntries
+        .where((e) => target.difference(_dateOnly(e.date)).inDays <= 7)
+        .length;
+    final last14Count = migraineEntries
+        .where((e) => target.difference(_dateOnly(e.date)).inDays <= 14)
+        .length;
+    final prev28Count = migraineEntries.where((e) {
+      final diff = target.difference(_dateOnly(e.date)).inDays;
+      return diff > 14 && diff <= 42;
+    }).length;
+
+    double momentumDelta = 0.0;
+    if (last7Count >= 2 && observedSpanDays >= 10) {
+      momentumDelta += 0.35;
+      factors.add(
+        RiskFactor(
+          title: 'Active cluster phase',
+          description: '$last7Count episodes logged in the past 7 days.',
+          impactWeight: _approxProbDelta(0.35),
+          icon: Icons.layers_outlined,
+        ),
+      );
+    } else if (observedSpanDays >= 28 && last14Count > prev28Count * 0.75 && last14Count >= 2) {
+      momentumDelta += 0.20;
+    }
+
+    final recentSample = migraineEntries.take(3).toList();
+    double weightedIntensity = 0.0;
+    double weightSum = 0.0;
+    for (int i = 0; i < recentSample.length; i++) {
+      final w = math.exp(-0.35 * i);
+      weightedIntensity += recentSample[i].intensity * w;
+      weightSum += w;
+    }
+    final avgRecentIntensity = weightSum > 0 ? weightedIntensity / weightSum : 0.0;
+    if (avgRecentIntensity >= 7.0) {
+      momentumDelta += 0.28;
+      factors.add(
+        RiskFactor(
+          title: 'High recent intensity',
+          description:
+              'Recent weighted pain severity is ${avgRecentIntensity.toStringAsFixed(1)}/10.',
+          impactWeight: _approxProbDelta(0.28),
+          icon: Icons.bolt_outlined,
+        ),
+      );
+    } else if (avgRecentIntensity > 0 && avgRecentIntensity <= 3.5 && last7Count <= 1) {
+      momentumDelta -= 0.16;
+    }
+    logOdds += momentumDelta;
+
+    // 5. Unique-day medication overuse / rebound risk.
+    final medDays7 = dayMap.entries
+        .where((e) {
+          final diff = target.difference(e.key).inDays;
+          return diff >= 0 && diff <= 7 && e.value.painkillers;
+        })
+        .length;
+    final medDays14 = dayMap.entries
+        .where((e) {
+          final diff = target.difference(e.key).inDays;
+          return diff >= 0 && diff <= 14 && e.value.painkillers;
+        })
+        .length;
+
+    double medDelta = 0.0;
+    if (medDays7 >= 3 || medDays14 >= 5) {
+      medDelta = ((medDays7 * 0.16) + (medDays14 * 0.05)).clamp(0.25, 0.72);
+      factors.add(
+        RiskFactor(
+          title: 'Medication rebound risk',
+          description:
+              'Painkillers used on $medDays7 days in the past week ($medDays14 in 14 days).',
+          impactWeight: _approxProbDelta(medDelta),
+          icon: Icons.medication_outlined,
+        ),
+      );
+    }
+    logOdds += medDelta;
+
+    // 6. Continuous feedback calibration in log-odds space.
+    final biasLogOdds = (calibrationBias * 2.4).clamp(-1.1, 1.1);
     if (calibrationBias.abs() >= 0.03) {
       final biasPercent = (calibrationBias * 100).round();
-      final isPositive = calibrationBias > 0;
       factors.add(
         RiskFactor(
-          title: "Personalized Model Tuning",
-          description: isPositive
-              ? "Adjusted +$biasPercent% higher based on your personal confirmation feedback history."
-              : "Adjusted $biasPercent% lower based on your personal confirmation feedback history.",
+          title: 'Feedback calibration',
+          description: biasPercent > 0
+              ? 'Shifted +$biasPercent% based on your recent confirmation ratings.'
+              : 'Shifted $biasPercent% based on your recent confirmation ratings.',
           impactWeight: calibrationBias,
           icon: Icons.tune_rounded,
         ),
       );
     }
+    logOdds += biasLogOdds;
 
-    double finalProbability = (intervalScore * 0.45) +
-        (weekdayScore * 0.25) +
-        (momentumScore * 0.15) +
-        (medScore * 0.15) +
-        calibrationBias;
+    final probability = _sigmoid(logOdds).clamp(0.04, 0.94);
 
-    finalProbability = finalProbability.clamp(0.05, 0.95);
+    // Sort secondary factors by absolute impact while preserving primary cycle driver first.
+    if (factors.length > 2) {
+      final first = factors.first;
+      final rest = factors.sublist(1)
+        ..sort((a, b) => b.impactWeight.abs().compareTo(a.impactWeight.abs()));
+      factors
+        ..clear()
+        ..add(first)
+        ..addAll(rest);
+    }
 
     final PredictionRisk riskLevel;
-    if (finalProbability >= 0.60) {
+    if (probability >= 0.60) {
       riskLevel = PredictionRisk.high;
-    } else if (finalProbability >= 0.35) {
+    } else if (probability >= 0.35) {
       riskLevel = PredictionRisk.moderate;
     } else {
       riskLevel = PredictionRisk.low;
     }
 
-    // 7. Contextual Recommendations
+    final PredictionConfidence confidence;
+    if (migraineEntries.length >= 12 ||
+        (migraineEntries.length >= 8 && totalFeedbackCount >= 8)) {
+      confidence = PredictionConfidence.high;
+    } else if (migraineEntries.length >= 5 || painFreeDays.length >= 10) {
+      confidence = PredictionConfidence.moderate;
+    } else {
+      confidence = PredictionConfidence.learning;
+    }
+
     final recommendations = <String>[];
     if (riskLevel == PredictionRisk.high) {
-      recommendations.add("Keep your rescue medication within easy reach.");
-      recommendations.add("Prioritize 8+ hours of restful sleep and avoid bright screen glare.");
-      recommendations.add("Drink plenty of water and stay mindful of known dietary triggers.");
+      recommendations.add('Keep rescue medication accessible and limit glare.');
+      recommendations.add('Prioritize regular sleep, meals, and hydration today.');
+      if (medDays7 >= 3) {
+        recommendations.add(
+          'Frequent analgesic use raises rebound risk; track non-drug relief too.',
+        );
+      }
     } else if (riskLevel == PredictionRisk.moderate) {
-      recommendations.add("Maintain regular meal and hydration schedules today.");
-      recommendations.add("Take short visual breaks if working in front of screens.");
-      recommendations.add("Be mindful of sudden stress or caffeine fluctuations.");
+      recommendations.add('Keep meal and hydration intervals steady.');
+      recommendations.add('Take brief screen breaks and watch known triggers.');
     } else {
-      recommendations.add("Low expected risk today. Continue your healthy daily routine.");
-      recommendations.add("Stay hydrated and enjoy your pain-free day.");
+      recommendations.add('Expected risk is low today. Maintain your routine.');
+      recommendations.add('Log a pain-free check-in to keep future forecasts sharp.');
     }
 
     return PredictionResult(
       riskLevel: riskLevel,
-      probability: finalProbability,
+      probability: probability,
       factors: factors,
       recommendations: recommendations,
       hasSufficientData: true,
-      meanIntervalDays: meanInterval,
+      meanIntervalDays: robustCycle,
       daysSinceLast: daysSinceLast,
       accuracyRate: accuracyRate,
       totalFeedbackCount: totalFeedbackCount,
       calibrationBias: calibrationBias,
+      confidence: confidence,
+      episodesAnalyzed: migraineEntries.length,
+      painFreeDaysLogged: painFreeDays.length,
+      brierScore: brierScore,
     );
+  }
+
+  _CycleStats _robustCycleStats(List<int> intervalsDesc) {
+    if (intervalsDesc.isEmpty) {
+      return const _CycleStats(cycleDays: 7.0, spreadDays: 2.0);
+    }
+    if (intervalsDesc.length == 1) {
+      final single = intervalsDesc.first.toDouble().clamp(1.0, 60.0);
+      return _CycleStats(
+        cycleDays: single,
+        spreadDays: math.max(1.5, single * 0.28),
+      );
+    }
+
+    final sorted = List<int>.from(intervalsDesc)..sort();
+    final median = _median(sorted.map((e) => e.toDouble()).toList());
+
+    // MAD (median absolute deviation) to resist single outlier pain-free gaps.
+    final absDevs = sorted.map((e) => (e - median).abs()).toList()..sort();
+    final mad = _median(absDevs);
+    final upperCap = math.max(median * 2.5, median + 14.0);
+
+    // Recency-weighted trimmed mean blended with median for stability.
+    double weightedSum = 0.0;
+    double weightSum = 0.0;
+    for (int i = 0; i < intervalsDesc.length; i++) {
+      final capped = math.min(intervalsDesc[i].toDouble(), upperCap);
+      final w = math.exp(-0.18 * i);
+      weightedSum += capped * w;
+      weightSum += w;
+    }
+    final ewma = weightSum > 0 ? weightedSum / weightSum : median;
+    final cycle = ((median * 0.45) + (ewma * 0.55)).clamp(1.0, 60.0);
+
+    final trimmed = intervalsDesc
+        .map((e) => math.min(e.toDouble(), upperCap))
+        .toList();
+    final variance = trimmed.fold<double>(
+          0.0,
+          (acc, v) => acc + math.pow(v - cycle, 2),
+        ) /
+        trimmed.length;
+    final trimmedStd = math.sqrt(variance);
+    final madStd = mad * 1.4826;
+    final spread = math.max(1.2, mad > 0 ? (madStd * 0.6 + trimmedStd * 0.4) : trimmedStd);
+
+    return _CycleStats(cycleDays: cycle, spreadDays: spread.clamp(1.2, 14.0));
+  }
+
+  double _median(List<double> sorted) {
+    final n = sorted.length;
+    if (n == 0) return 0.0;
+    if (n.isOdd) return sorted[n ~/ 2];
+    return (sorted[n ~/ 2 - 1] + sorted[n ~/ 2]) / 2.0;
+  }
+
+  DateTime _dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
+
+  double _sigmoid(double x) => 1.0 / (1.0 + math.exp(-x));
+
+  double _logit(double p) {
+    final clamped = p.clamp(0.01, 0.99);
+    return math.log(clamped / (1.0 - clamped));
+  }
+
+  // Approximate marginal probability contribution around p=0.45 for readable chips.
+  double _approxProbDelta(double logOddsDelta) {
+    return (_sigmoid(logOddsDelta) - 0.5).clamp(-0.35, 0.35);
   }
 
   static String _weekdayName(int weekday) {
@@ -287,9 +510,16 @@ class MigrainePredictionService {
       'Thursday',
       'Friday',
       'Saturday',
-      'Sunday'
+      'Sunday',
     ];
     if (weekday >= 1 && weekday <= 7) return names[weekday - 1];
     return 'Day';
   }
+}
+
+class _CycleStats {
+  const _CycleStats({required this.cycleDays, required this.spreadDays});
+
+  final double cycleDays;
+  final double spreadDays;
 }

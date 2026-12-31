@@ -32,17 +32,22 @@ class MigrainePredictionController extends AsyncNotifier<PredictionResult> {
   @override
   Future<PredictionResult> build() async {
     final now = DateTime.now();
-    final entries = await ref.watch(migraineEntriesProvider.future);
+    // Watch migraine entries so saving/updating/deleting triggers recompute.
+    await ref.watch(migraineEntriesProvider.future);
+    // Load all entries (including pain-free check-ins) for calibrated weekday rates.
+    final allEntries = await ref.read(migraineRepositoryProvider).getAllEntries();
     final bias = await _feedbackRepo.getCalibrationBias(targetDate: now);
     final accuracy = await _feedbackRepo.getAccuracyRate();
+    final brier = await _feedbackRepo.getBrierScore();
     final allFeedback = await _feedbackRepo.getAllFeedback();
 
     return _service.predictRisk(
-      entries: entries,
+      entries: allEntries,
       targetDate: now,
       calibrationBias: bias,
       accuracyRate: accuracy,
       totalFeedbackCount: allFeedback.length,
+      brierScore: brier,
     );
   }
 

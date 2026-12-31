@@ -8,6 +8,7 @@ abstract class PredictionFeedbackRepository {
   Future<List<PredictionFeedback>> getAllFeedback();
   Future<PredictionFeedback?> getFeedbackForDate(DateTime date);
   Future<double?> getAccuracyRate();
+  Future<double?> getBrierScore();
   Future<double> getCalibrationBias({DateTime? targetDate});
 }
 
@@ -29,7 +30,6 @@ class SharedPrefsPredictionFeedbackRepository
     final prefs = await SharedPreferences.getInstance();
     final all = await getAllFeedback();
 
-    // Replace if exists for date, else append
     final updated = all.where((f) => f.dateKey != feedback.dateKey).toList()
       ..add(feedback);
 
@@ -78,6 +78,20 @@ class SharedPrefsPredictionFeedbackRepository
     return accurateCount / all.length;
   }
 
+  /// Mean squared error of probability forecasts (0.0 perfect, 0.25 random).
+  @override
+  Future<double?> getBrierScore() async {
+    final all = await getAllFeedback();
+    if (all.isEmpty) return null;
+    double sum = 0.0;
+    for (final f in all) {
+      final actual = f.hadActualMigraine ? 1.0 : 0.0;
+      final predicted = (f.predictedScore / 100.0).clamp(0.04, 0.94);
+      sum += math.pow(actual - predicted, 2);
+    }
+    return sum / all.length;
+  }
+
   @override
   Future<double> getCalibrationBias({DateTime? targetDate}) async {
     final all = await getAllFeedback();
@@ -86,28 +100,26 @@ class SharedPrefsPredictionFeedbackRepository
     final target = targetDate ?? DateTime.now();
     final targetWeekday = target.weekday;
 
-    // 1. Calculate general gradient residual error across recent feedback items
-    final recent = all.take(15).toList();
+    // 1. Recency-weighted residual with Bayesian damping for small sample sizes.
+    final recent = all.take(20).toList();
     double weightedErrorSum = 0.0;
     double totalWeights = 0.0;
 
     for (int i = 0; i < recent.length; i++) {
       final f = recent[i];
       final actual = f.hadActualMigraine ? 1.0 : 0.0;
-      final predicted = (f.predictedScore / 100.0).clamp(0.05, 0.95);
+      final predicted = (f.predictedScore / 100.0).clamp(0.04, 0.94);
       final residual = actual - predicted;
-
-      // Exponential decay weight for older feedback
-      final weight = math.exp(-0.08 * i);
+      final weight = math.exp(-0.10 * i);
       weightedErrorSum += residual * weight;
       totalWeights += weight;
     }
 
-    final meanResidual = totalWeights > 0 ? weightedErrorSum / totalWeights : 0.0;
-    // Learning rate factor for smooth continuous convergence
-    final generalBias = (meanResidual * 0.40).clamp(-0.25, 0.25);
+    // Add pseudo-count damping (2.5) so a single rating cannot swing predictions wildly.
+    final dampedResidual = weightedErrorSum / (totalWeights + 2.5);
+    final generalBias = (dampedResidual * 0.45).clamp(-0.22, 0.22);
 
-    // 2. Calculate day-of-week specific feedback calibration
+    // 2. Weekday-specific residual with shrinkage.
     final sameWeekdayFeedback = all.where((f) {
       final dt = DateTime.tryParse(f.dateKey);
       return dt != null && dt.weekday == targetWeekday;
@@ -118,13 +130,14 @@ class SharedPrefsPredictionFeedbackRepository
       double dayErrorSum = 0.0;
       for (final f in sameWeekdayFeedback) {
         final actual = f.hadActualMigraine ? 1.0 : 0.0;
-        final predicted = (f.predictedScore / 100.0).clamp(0.05, 0.95);
+        final predicted = (f.predictedScore / 100.0).clamp(0.04, 0.94);
         dayErrorSum += (actual - predicted);
       }
-      weekdayBias = (dayErrorSum / sameWeekdayFeedback.length) * 0.15;
+      weekdayBias =
+          ((dayErrorSum / (sameWeekdayFeedback.length + 2.0)) * 0.16)
+              .clamp(-0.10, 0.10);
     }
 
-    final totalBias = (generalBias + weekdayBias).clamp(-0.30, 0.30);
-    return totalBias;
+    return (generalBias + weekdayBias).clamp(-0.28, 0.28);
   }
 }
