@@ -1,64 +1,51 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
-import 'package:migraine_tracker/core/widgets/wavy_surface.dart';
+import 'package:flutter/services.dart';
+import 'package:migraine_tracker/core/theme/app_motion.dart';
+import 'package:migraine_tracker/core/theme/app_theme.dart';
+import 'package:migraine_tracker/core/widgets/app_animated.dart';
+import 'package:migraine_tracker/core/widgets/app_surface.dart';
+import 'package:migraine_tracker/features/tracker/models/migraine_entry.dart';
 
 class HomeLoadingView extends StatelessWidget {
   const HomeLoadingView({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text("Home")),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: const [
-            SkeletonBox(height: 210, radius: 20),
-            SizedBox(height: 24),
-            SkeletonBox(height: 18, width: 140),
-            SizedBox(height: 12),
-            SkeletonBox(height: 148, radius: 14),
-            SizedBox(height: 24),
-            SkeletonBox(height: 18, width: 120),
-            SizedBox(height: 12),
-            SkeletonBox(height: 96, radius: 14),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class SkeletonBox extends StatelessWidget {
-  const SkeletonBox({
-    super.key,
-    required this.height,
-    this.width = double.infinity,
-    this.radius = 10,
-  });
-
-  final double height;
-  final double width;
-  final double radius;
-
-  @override
-  Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: Container(
+    Widget bar({double? width, double height = 16, double radius = 14}) {
+      return Container(
         width: width,
         height: height,
         decoration: BoxDecoration(
+          color: scheme.raisedSurface,
           borderRadius: BorderRadius.circular(radius),
-          gradient: LinearGradient(
-            colors: [
-              scheme.surface.withValues(alpha: 0.85),
-              scheme.surface.withValues(alpha: 0.55),
-            ],
-          ),
+        ),
+      );
+    }
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Home')),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            bar(height: 156, radius: 16),
+            const SizedBox(height: 16),
+            bar(height: 172, radius: 16),
+            const SizedBox(height: 24),
+            Row(
+              children: [
+                Expanded(child: bar(height: 92)),
+                const SizedBox(width: 12),
+                Expanded(child: bar(height: 92)),
+                const SizedBox(width: 12),
+                Expanded(child: bar(height: 92)),
+              ],
+            ),
+            const SizedBox(height: 24),
+            bar(height: 84),
+          ],
         ),
       ),
     );
@@ -70,6 +57,7 @@ class HeroCard extends StatelessWidget {
     super.key,
     required this.title,
     required this.subtitle,
+    required this.contextLabel,
     required this.onTap,
     required this.primaryLabel,
     required this.primaryAction,
@@ -80,6 +68,7 @@ class HeroCard extends StatelessWidget {
 
   final String title;
   final String subtitle;
+  final String contextLabel;
   final VoidCallback onTap;
   final String primaryLabel;
   final VoidCallback primaryAction;
@@ -90,110 +79,72 @@ class HeroCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(20),
-        onTap: onTap,
-        child: WavySurface(
-          borderRadius: BorderRadius.circular(20),
-          borderColor: scheme.primary.withValues(alpha: 0.20),
-          gradient: LinearGradient(
-            colors: [
-              isBirthday
-                  ? scheme.secondary.withValues(alpha: 0.22)
-                  : scheme.surface,
-              isBirthday
-                  ? scheme.tertiary.withValues(alpha: 0.24)
-                  : scheme.tertiary.withValues(alpha: 0.14),
+    final textTheme = Theme.of(context).textTheme;
+
+    return AppSurfaceCard(
+      padding: const EdgeInsets.all(20),
+      radius: 16,
+      onTap: onTap,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              AppBadge(
+                label: contextLabel,
+                dotColor: isBirthday ? scheme.secondary : scheme.primary,
+                color: isBirthday ? scheme.secondary : null,
+              ),
+              if (isBirthday) ...[
+                const SizedBox(width: 8),
+                Icon(
+                  Icons.celebration_outlined,
+                  size: 16,
+                  color: scheme.secondary,
+                ),
+              ],
             ],
-            begin: Alignment.topCenter,
-            end: Alignment.bottomRight,
           ),
-          waveColorA: isBirthday
-              ? scheme.primary.withValues(alpha: 0.18)
-              : scheme.primary.withValues(alpha: 0.10),
-          waveColorB: isBirthday
-              ? scheme.secondary.withValues(alpha: 0.16)
-              : scheme.secondary.withValues(alpha: 0.08),
-          child: Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(20),
-              boxShadow: [
-                BoxShadow(
-                  color: scheme.primary.withValues(alpha: 0.06),
-                  blurRadius: 20,
-                  offset: const Offset(0, 8),
-                ),
-              ],
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: scheme.primary.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        isBirthday ? "Birthday Mode" : "Daily Tracker",
-                        style: TextStyle(
-                          color: scheme.primary,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    if (isBirthday) ...[
-                      const SizedBox(width: 8),
-                      const PartyCrackersBadge(),
-                    ],
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  title,
-                  style: Theme.of(context).textTheme.displayMedium?.copyWith(
-                    fontSize: 28,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  subtitle,
-                  style: TextStyle(
-                    color: scheme.onSurface.withValues(alpha: 0.76),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Expanded(
-                      child: FilledButton(
-                        onPressed: primaryAction,
-                        child: Text(primaryLabel),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: secondaryAction,
-                        child: Text(secondaryLabel),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+          const SizedBox(height: 14),
+          Text(
+            title,
+            style: textTheme.displayMedium?.copyWith(
+              fontSize: 26,
+              fontWeight: FontWeight.w600,
             ),
           ),
-        ),
+          const SizedBox(height: 4),
+          Text(
+            subtitle,
+            style: TextStyle(fontSize: 13, color: scheme.mutedText),
+          ),
+          const SizedBox(height: 18),
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton(
+                  onPressed: primaryAction,
+                  child: Text(
+                    primaryLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: secondaryAction,
+                  child: Text(
+                    secondaryLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -205,23 +156,22 @@ class BirthdayBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: scheme.secondary.withValues(alpha: 0.35)),
-        color: scheme.secondary.withValues(alpha: 0.14),
-      ),
+    return AppSurfaceCard(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      radius: 12,
+      borderColor: scheme.secondary.withValues(alpha: 0.30),
+      color: scheme.secondary.withValues(alpha: 0.08),
       child: Row(
         children: [
-          Icon(Icons.celebration_rounded, color: scheme.secondary),
+          Icon(Icons.celebration_outlined, size: 18, color: scheme.secondary),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              "Happy Birthday! Take it easy today and keep your migraine log up to date.",
+              'Happy birthday. Take it easy today and stay hydrated.',
               style: TextStyle(
-                color: scheme.onSurface.withValues(alpha: 0.9),
-                fontWeight: FontWeight.w600,
+                fontSize: 13,
+                color: scheme.onSurface,
+                fontWeight: FontWeight.w500,
               ),
             ),
           ),
@@ -231,196 +181,55 @@ class BirthdayBanner extends StatelessWidget {
   }
 }
 
-class PartyCrackersBadge extends StatefulWidget {
-  const PartyCrackersBadge({super.key});
-
-  @override
-  State<PartyCrackersBadge> createState() => _PartyCrackersBadgeState();
-}
-
-class _PartyCrackersBadgeState extends State<PartyCrackersBadge>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1100),
-    )..repeat(reverse: true);
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, child) {
-        final t = _controller.value;
-        final angle = math.sin(t * math.pi * 2) * 0.12;
-        final scale = 1 + (math.sin(t * math.pi) * 0.08);
-        return Transform.rotate(
-          angle: angle,
-          child: Transform.scale(
-            scale: scale,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-              decoration: BoxDecoration(
-                color: scheme.secondary.withValues(alpha: 0.25),
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.celebration, size: 14, color: scheme.onSurface),
-                  const SizedBox(width: 4),
-                  Icon(Icons.auto_awesome, size: 14, color: scheme.onSurface),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
-class SectionTitle extends StatelessWidget {
-  const SectionTitle({
-    super.key,
-    required this.title,
-    required this.subtitle,
-  });
-
-  final String title;
-  final String subtitle;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          title,
-          style: Theme.of(
-            context,
-          ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: 3),
-        Text(
-          subtitle,
-          style: TextStyle(
-            color: scheme.onSurface.withValues(alpha: 0.62),
-            fontSize: 12,
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
+/// Quiet number-first metric card with tabular numerals and zero decorative icons.
 class StatCard extends StatelessWidget {
   const StatCard({
     super.key,
     required this.title,
     required this.value,
-    required this.icon,
     this.suffix,
   });
 
   final String title;
   final String value;
-  final IconData icon;
   final String? suffix;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minWidth: 172, maxWidth: 172),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: scheme.onSurface.withValues(alpha: 0.13)),
-          gradient: LinearGradient(
-            colors: [
-              scheme.surface.withValues(alpha: 0.98),
-              scheme.surface.withValues(alpha: 0.75),
-            ],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
+    return AppSurfaceCard(
+      padding: const EdgeInsets.all(14),
+      radius: 14,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 11, color: scheme.mutedText),
           ),
-          boxShadow: [
-            BoxShadow(
-              color: scheme.primary.withValues(alpha: 0.08),
-              blurRadius: 14,
-              offset: const Offset(0, 5),
+          const SizedBox(height: 8),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+              fontSize: 20,
+              fontWeight: FontWeight.w600,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              width: 30,
-              height: 30,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: scheme.primary.withValues(alpha: 0.14),
-              ),
-              child: Icon(icon, size: 16, color: scheme.primary),
-            ),
-            const SizedBox(height: 8),
+          ),
+          if (suffix != null) ...[
+            const SizedBox(height: 2),
             Text(
-              title,
+              suffix!,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: scheme.onSurface.withValues(alpha: 0.72),
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Expanded(
-                  child: Text(
-                    value,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 21,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-                if (suffix != null) ...[
-                  const SizedBox(width: 6),
-                  Text(
-                    suffix!,
-                    style: TextStyle(
-                      color: scheme.onSurface.withValues(alpha: 0.68),
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ],
+              style: TextStyle(fontSize: 11, color: scheme.mutedText),
             ),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -432,24 +241,23 @@ class DetailCard extends StatelessWidget {
     required this.title,
     required this.subtitle,
     this.trailing,
+    this.onTap,
   });
 
   final String title;
   final String subtitle;
   final Widget? trailing;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: scheme.onSurface.withValues(alpha: 0.13)),
-        color: scheme.surface.withValues(alpha: 0.72),
-      ),
+    return AppSurfaceCard(
+      padding: const EdgeInsets.all(16),
+      radius: 14,
+      onTap: onTap,
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Expanded(
             child: Column(
@@ -457,16 +265,26 @@ class DetailCard extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
-                const SizedBox(height: 6),
-                Text(subtitle),
+                const SizedBox(height: 4),
+                Text(
+                  subtitle,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: scheme.secondaryText,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
               ],
             ),
           ),
           if (trailing != null) ...[
             const SizedBox(width: 12),
-            Expanded(child: trailing!),
+            Flexible(child: trailing!),
           ],
         ],
       ),
@@ -493,27 +311,29 @@ class EmptyStateCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Container(
+    return AppSurfaceCard(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: scheme.onSurface.withValues(alpha: 0.13)),
-        color: scheme.surface.withValues(alpha: 0.72),
-      ),
+      radius: 14,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(icon, color: scheme.primary),
+              Icon(icon, size: 18, color: scheme.mutedText),
               const SizedBox(width: 8),
-              Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+              Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           Text(
             subtitle,
-            style: TextStyle(color: scheme.onSurface.withValues(alpha: 0.72)),
+            style: TextStyle(fontSize: 13, color: scheme.mutedText),
           ),
           const SizedBox(height: 12),
           FilledButton.tonal(onPressed: onAction, child: Text(actionLabel)),
@@ -523,107 +343,140 @@ class EmptyStateCard extends StatelessWidget {
   }
 }
 
-class FollowUpCard extends StatelessWidget {
+/// Interactive next-day follow-up card that transitions smoothly through an
+/// inline confirmation banner before collapsing cleanly.
+class FollowUpCard extends StatefulWidget {
   const FollowUpCard({
     super.key,
-    required this.onResolved,
-    required this.onPersisted,
+    required this.onSelectOutcome,
   });
 
-  final VoidCallback onResolved;
-  final VoidCallback onPersisted;
+  final Future<void> Function(MigraineOutcome outcome) onSelectOutcome;
+
+  @override
+  State<FollowUpCard> createState() => _FollowUpCardState();
+}
+
+class _FollowUpCardState extends State<FollowUpCard> {
+  MigraineOutcome? _selected;
+  bool _submitting = false;
+  bool _visible = true;
+
+  Future<void> _handleTap(MigraineOutcome outcome) async {
+    if (_submitting) return;
+    HapticFeedback.lightImpact();
+    setState(() {
+      _submitting = true;
+      _selected = outcome;
+    });
+    await Future<void>.delayed(AppMotion.confirmHold);
+    if (!mounted) return;
+    setState(() => _visible = false);
+    await Future<void>.delayed(AppMotion.medium);
+    if (!mounted) return;
+    await widget.onSelectOutcome(outcome);
+  }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: scheme.primary.withValues(alpha: 0.3)),
-        gradient: LinearGradient(
-          colors: [
-            scheme.surface,
-            scheme.primary.withValues(alpha: 0.08),
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
+
+    return AppCollapsible(
+      visible: _visible,
+      child: Padding(
+        padding: const EdgeInsets.only(top: 16),
+        child: AppSurfaceCard(
+          padding: const EdgeInsets.all(16),
+          radius: 16,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.history_outlined, size: 18, color: scheme.mutedText),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Text(
+                      "Yesterday's follow-up",
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Did yesterday\'s migraine resolve or persist until the end of the day?',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: scheme.mutedText,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 12),
+              AppStateSwitcher(
+                duration: AppMotion.medium,
+                child: _selected != null
+                    ? AppConfirmationBanner(
+                        key: ValueKey('confirmed-${_selected!.value}'),
+                        label: _selected == MigraineOutcome.resolved
+                            ? 'Marked as got better'
+                            : 'Marked as persisted',
+                        subtitle: 'Outcome saved to your log',
+                        color: _selected == MigraineOutcome.resolved
+                            ? scheme.positive
+                            : scheme.severe,
+                        icon: _selected == MigraineOutcome.resolved
+                            ? Icons.check_circle_rounded
+                            : Icons.timelapse_rounded,
+                      )
+                    : Row(
+                        key: const ValueKey('outcome-actions'),
+                        children: [
+                          Expanded(
+                            child: FilledButton.tonalIcon(
+                              style: FilledButton.styleFrom(
+                                backgroundColor:
+                                    scheme.positive.withValues(alpha: 0.14),
+                                foregroundColor: scheme.positive,
+                                minimumSize: const Size(0, 42),
+                              ),
+                              onPressed: () =>
+                                  _handleTap(MigraineOutcome.resolved),
+                              icon: const Icon(
+                                Icons.check_circle_outline_rounded,
+                                size: 16,
+                              ),
+                              label: const Text('Got better'),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: scheme.severe,
+                                side: BorderSide(
+                                  color: scheme.severe.withValues(alpha: 0.35),
+                                ),
+                                minimumSize: const Size(0, 42),
+                              ),
+                              onPressed: () =>
+                                  _handleTap(MigraineOutcome.persisted),
+                              icon: const Icon(
+                                Icons.timelapse_rounded,
+                                size: 16,
+                              ),
+                              label: const Text('Persisted'),
+                            ),
+                          ),
+                        ],
+                      ),
+              ),
+            ],
+          ),
         ),
-        boxShadow: [
-          BoxShadow(
-            color: scheme.primary.withValues(alpha: 0.05),
-            blurRadius: 14,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 30,
-                height: 30,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: scheme.primary.withValues(alpha: 0.16),
-                ),
-                child: Icon(
-                  Icons.help_outline_rounded,
-                  size: 18,
-                  color: scheme.primary,
-                ),
-              ),
-              const SizedBox(width: 10),
-              const Expanded(
-                child: Text(
-                  "Yesterday's Migraine Check-in",
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            "Did your migraine persist until the end of yesterday, or did you get well eventually?",
-            style: TextStyle(
-              fontSize: 13,
-              color: scheme.onSurface.withValues(alpha: 0.76),
-              height: 1.35,
-            ),
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFF10AC84),
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                  ),
-                  onPressed: onResolved,
-                  icon: const Icon(Icons.check_circle_outline, size: 16),
-                  label: const Text("Got Better"),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFFFF5C5C),
-                    side: const BorderSide(color: Color(0xFFFF5C5C)),
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                  ),
-                  onPressed: onPersisted,
-                  icon: const Icon(Icons.timelapse, size: 16),
-                  label: const Text("Persisted"),
-                ),
-              ),
-            ],
-          ),
-        ],
       ),
     );
   }

@@ -1,15 +1,17 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:migraine_tracker/core/theme/app_motion.dart';
+import 'package:migraine_tracker/core/utils/date_utils.dart';
+import 'package:migraine_tracker/core/widgets/app_animated.dart';
+import 'package:migraine_tracker/core/widgets/app_snackbar.dart';
 import 'package:migraine_tracker/features/tracker/models/migraine_entry.dart';
 import 'package:migraine_tracker/features/tracker/providers/entries_provider.dart';
-import 'package:migraine_tracker/core/utils/date_utils.dart';
-import 'package:migraine_tracker/core/widgets/app_snackbar.dart';
-import 'log_page.dart';
-import 'view_page.dart';
 import '_utils/history_utils.dart';
 import '_widgets/history_widgets.dart';
+import 'log_page.dart';
+import 'view_page.dart';
 
 class HistoryPage extends ConsumerStatefulWidget {
   const HistoryPage({super.key});
@@ -39,14 +41,14 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
       ..sort((a, b) => b.date.compareTo(a.date));
     final children = <Widget>[
       Padding(
-        padding: const EdgeInsets.only(bottom: 14),
+        padding: const EdgeInsets.only(bottom: 16),
         child: HistorySummaryCard(entries: allEntries),
       ),
     ];
     for (final group in groupedEntries.entries) {
       children.add(
         Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
+          padding: const EdgeInsets.fromLTRB(2, 8, 2, 8),
           child: MonthHeader(
             title: group.key,
             count: group.value.length,
@@ -62,9 +64,9 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
               formatDay: (date) => formatDay(date),
               formatDate: (date) => formatDdMmYyyy(date),
               onTap: () async {
-                await Navigator.of(
-                  context,
-                ).push(viewMigraineRoute(entry: entry));
+                await Navigator.of(context).push(
+                  viewMigraineRoute(entry: entry),
+                );
                 await _loadEntries();
               },
               onDelete: () => _confirmDelete(entry),
@@ -73,6 +75,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
         );
       }
     }
+    children.add(const SizedBox(height: 64));
     return children;
   }
 
@@ -85,47 +88,53 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
     final hasSearch = _searchQuery.trim().isNotEmpty;
 
     return Scaffold(
-      appBar: AppBar(title: const Text("Migraine History")),
+      appBar: AppBar(title: const Text('History')),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _logMissedDay,
-        icon: const Icon(Icons.edit_calendar_outlined),
-        label: const Text("Log missed day"),
+        icon: const Icon(Icons.edit_calendar_outlined, size: 18),
+        label: const Text('Log missed day'),
       ),
       body: entriesState.isLoading && entriesState.value == null
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
           : RefreshIndicator(
               onRefresh: _loadEntries,
               child: entries.isEmpty
                   ? ListView(
                       physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.all(20),
+                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
                       children: [
                         HistoryEmptyState(onLogMissedDay: _logMissedDay),
                       ],
                     )
                   : ListView(
                       physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.all(20),
+                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
                       children: [
                         HistorySearchField(
                           controller: _searchController,
-                          onChanged: (value) {
-                            setState(() {
-                              _searchQuery = value;
-                            });
-                          },
+                          onChanged: (value) =>
+                              setState(() => _searchQuery = value),
                           onClear: () {
                             _searchController.clear();
-                            setState(() {
-                              _searchQuery = '';
-                            });
+                            setState(() => _searchQuery = '');
                           },
                         ),
-                        const SizedBox(height: 14),
-                        if (groupedEntries.isEmpty && hasSearch)
-                          HistoryNoResultsState(query: _searchQuery)
-                        else
-                          ..._buildListChildren(groupedEntries),
+                        const SizedBox(height: 16),
+                        AppStateSwitcher(
+                          child: groupedEntries.isEmpty && hasSearch
+                              ? HistoryNoResultsState(
+                                  key: ValueKey('empty-$_searchQuery'),
+                                  query: _searchQuery,
+                                )
+                              : Column(
+                                  key: ValueKey(
+                                    'list-${filteredEntries.length}-${_searchQuery.trim()}',
+                                  ),
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: _buildListChildren(groupedEntries),
+                                ),
+                        ),
                       ],
                     ),
             ),
@@ -135,32 +144,33 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
   Future<void> _confirmDelete(MigraineEntry entry) async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: const Text("Delete entry?"),
-          content: const Text("Are you sure? This action is irreversible."),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text("Cancel"),
+      builder: (context) => AlertDialog(
+        title: const Text('Delete entry?'),
+        content: const Text('This action cannot be undone.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+              foregroundColor: Theme.of(context).colorScheme.onError,
             ),
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              child: const Text("Delete"),
-            ),
-          ],
-        );
-      },
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
     );
-    if (confirmed != true) return;
-    if (entry.id == null) return;
+    if (confirmed != true || entry.id == null) return;
     await ref.read(migraineEntriesProvider.notifier).deleteEntry(entry.id!);
     if (!mounted) return;
     HapticFeedback.mediumImpact();
     AppSnackBar.showSuccess(
       context,
       title: 'Entry deleted',
-      message: 'The migraine log was removed from history.',
+      message: 'Removed from history.',
     );
   }
 
@@ -180,8 +190,8 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
         .entryForDate(picked);
     if (!mounted) return;
     await Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => LogMigrainePage(
+      AppMotion.route(
+        LogMigrainePage(
           entry: existing,
           initialDate: existing == null ? picked : null,
         ),

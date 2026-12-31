@@ -1,14 +1,16 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:migraine_tracker/core/theme/app_theme.dart';
+import 'package:migraine_tracker/core/utils/date_utils.dart';
+import 'package:migraine_tracker/core/utils/string_utils.dart';
+import 'package:migraine_tracker/core/widgets/app_snackbar.dart';
+import 'package:migraine_tracker/core/widgets/app_surface.dart';
 import 'package:migraine_tracker/features/tracker/models/cause_option.dart';
 import 'package:migraine_tracker/features/tracker/models/migraine_entry.dart';
 import 'package:migraine_tracker/features/tracker/providers/causes_provider.dart';
 import 'package:migraine_tracker/features/tracker/providers/entries_provider.dart';
-import 'package:migraine_tracker/core/utils/date_utils.dart';
-import 'package:migraine_tracker/core/utils/string_utils.dart';
-import 'package:migraine_tracker/core/widgets/app_snackbar.dart';
 import '_utils/log_utils.dart' as log_utils;
 
 class LogMigrainePage extends ConsumerStatefulWidget {
@@ -90,9 +92,7 @@ class _LogMigrainePageState extends ConsumerState<LogMigrainePage> {
         ref.read(causeOptionsProvider).value ??
         await ref.read(causeOptionsProvider.notifier).reload();
     if (!mounted) return;
-    setState(() {
-      _causes = loaded;
-    });
+    setState(() => _causes = loaded);
   }
 
   Future<void> _pickEntryDate() async {
@@ -105,13 +105,7 @@ class _LogMigrainePageState extends ConsumerState<LogMigrainePage> {
       lastDate: now,
     );
     if (picked == null) return;
-    setState(() {
-      _entryDate = picked;
-    });
-  }
-
-  String _formatDate(DateTime date) {
-    return formatDdMmYyyy(date);
+    setState(() => _entryDate = picked);
   }
 
   bool _hasUnsavedChanges() {
@@ -135,15 +129,14 @@ class _LogMigrainePageState extends ConsumerState<LogMigrainePage> {
   }
 
   Future<bool> _confirmDiscardChanges() async {
-    if (_skipBackConfirm) return true;
-    if (!_hasUnsavedChanges()) return true;
+    if (_skipBackConfirm || !_hasUnsavedChanges()) return true;
     final shouldLeave = await showDialog<bool>(
       context: context,
       builder: (context) {
         final scheme = Theme.of(context).colorScheme;
         return AlertDialog(
-          title: const Text("Are you sure?"),
-          content: const Text("Your edits will not be saved."),
+          title: const Text('Discard changes?'),
+          content: const Text('Your edits have not been saved.'),
           actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
           actions: [
             Row(
@@ -155,7 +148,7 @@ class _LogMigrainePageState extends ConsumerState<LogMigrainePage> {
                       foregroundColor: scheme.onPrimary,
                     ),
                     onPressed: () => Navigator.of(context).pop(false),
-                    child: const Text("Stay"),
+                    child: const Text('Stay'),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -164,11 +157,11 @@ class _LogMigrainePageState extends ConsumerState<LogMigrainePage> {
                     style: OutlinedButton.styleFrom(
                       foregroundColor: scheme.error,
                       side: BorderSide(
-                        color: scheme.error.withValues(alpha: 0.65),
+                        color: scheme.error.withValues(alpha: 0.55),
                       ),
                     ),
                     onPressed: () => Navigator.of(context).pop(true),
-                    child: const Text("Leave"),
+                    child: const Text('Leave'),
                   ),
                 ),
               ],
@@ -202,25 +195,25 @@ class _LogMigrainePageState extends ConsumerState<LogMigrainePage> {
     final result = await showDialog<String>(
       context: context,
       builder: (dialogCtx) => AlertDialog(
-        title: const Text("Add New Cause"),
+        title: const Text('Add cause'),
         content: TextField(
           controller: controller,
           autofocus: true,
           textCapitalization: TextCapitalization.sentences,
           decoration: const InputDecoration(
-            labelText: "Cause / Trigger name",
-            hintText: "e.g. Caffeine, Perfume, Bright lights",
+            labelText: 'Trigger name',
+            hintText: 'Caffeine, perfume, bright light',
           ),
           onSubmitted: (val) => Navigator.of(dialogCtx).pop(val.trim()),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogCtx).pop(),
-            child: const Text("Cancel"),
+            child: const Text('Cancel'),
           ),
           FilledButton(
             onPressed: () => Navigator.of(dialogCtx).pop(controller.text.trim()),
-            child: const Text("Add"),
+            child: const Text('Add'),
           ),
         ],
       ),
@@ -228,7 +221,8 @@ class _LogMigrainePageState extends ConsumerState<LogMigrainePage> {
 
     if (result == null || result.trim().isEmpty) return;
     final formatted = StringUtils.toTitleCase(result);
-    final success = await ref.read(causeOptionsProvider.notifier).addCause(formatted);
+    final success =
+        await ref.read(causeOptionsProvider.notifier).addCause(formatted);
     if (!mounted) return;
     setState(() {
       selectedCauses.add(formatted);
@@ -244,14 +238,14 @@ class _LogMigrainePageState extends ConsumerState<LogMigrainePage> {
     if (success) {
       AppSnackBar.showSuccess(
         context,
-        title: "Cause added",
-        message: '"$formatted" was added and selected for this entry.',
+        title: 'Cause added',
+        message: '"$formatted" added and selected.',
       );
     } else {
       AppSnackBar.showInfo(
         context,
-        title: "Trigger selected",
-        message: '"$formatted" is already in your causes list and has been selected.',
+        title: 'Already exists',
+        message: '"$formatted" was selected for this entry.',
       );
     }
   }
@@ -261,7 +255,7 @@ class _LogMigrainePageState extends ConsumerState<LogMigrainePage> {
       AppSnackBar.showInfo(
         context,
         title: 'Nothing to save',
-        message: 'Log a migraine first, then save your entry.',
+        message: 'Toggle Migraine today on before saving.',
       );
       return;
     }
@@ -295,10 +289,8 @@ class _LogMigrainePageState extends ConsumerState<LogMigrainePage> {
         context,
         title: (widget.entry != null || existingForDate != null)
             ? 'Entry updated'
-            : 'Entry added',
-        message: (widget.entry != null || existingForDate != null)
-            ? 'Your migraine log has been refreshed.'
-            : 'Your migraine log has been saved for the day.',
+            : 'Entry saved',
+        message: 'Reminders have been adjusted automatically.',
       );
       _skipBackConfirm = true;
       Navigator.of(context).pop(true);
@@ -317,22 +309,24 @@ class _LogMigrainePageState extends ConsumerState<LogMigrainePage> {
     if (entry?.id == null) return;
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: const Text("Delete entry?"),
-          content: const Text("Are you sure? This action is irreversible."),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text("Cancel"),
+      builder: (context) => AlertDialog(
+        title: const Text('Delete entry?'),
+        content: const Text('This action cannot be undone.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+              foregroundColor: Theme.of(context).colorScheme.onError,
             ),
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              child: const Text("Delete"),
-            ),
-          ],
-        );
-      },
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
     );
     if (confirmed != true) return;
     await ref.read(migraineEntriesProvider.notifier).deleteEntry(entry!.id!);
@@ -349,9 +343,10 @@ class _LogMigrainePageState extends ConsumerState<LogMigrainePage> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final scheme = Theme.of(context).colorScheme;
     final activeCauses = ref.watch(causeOptionsProvider).value ?? _causes;
+    final severityColor = scheme.severityColor(intensity.toInt());
+
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) async {
@@ -363,212 +358,287 @@ class _LogMigrainePageState extends ConsumerState<LogMigrainePage> {
       },
       child: Scaffold(
         appBar: AppBar(
-          title: Text(widget.entry == null ? "Log Migraine" : "Edit Migraine"),
+          title: Text(widget.entry == null ? 'Log migraine' : 'Edit migraine'),
           actions: [
             if (widget.entry != null)
               IconButton(
                 onPressed: _deleteEntry,
-                icon: const Icon(Icons.delete_outline),
+                icon: const Icon(Icons.delete_outline_rounded, size: 20),
+                tooltip: 'Delete',
               ),
           ],
         ),
         body: SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.calendar_today_outlined),
-                title: const Text("Entry date"),
-                subtitle: Text(_formatDate(_entryDate ?? DateTime.now())),
-                trailing: widget.entry == null
-                    ? TextButton(
-                        onPressed: _pickEntryDate,
-                        child: const Text("Change"),
-                      )
-                    : null,
-              ),
-              const SizedBox(height: 8),
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text("Migraine Today?"),
-                value: hadMigraine,
-                onChanged: (val) {
-                  setState(() {
-                    hadMigraine = val ?? false;
-                  });
-                },
-              ),
-              const SizedBox(height: 8),
-              const Text("Intensity"),
-              Row(
-                children: [
-                  const Text("1"),
-                  Expanded(
-                    child: Slider(
-                      min: 1,
-                      max: 10,
-                      divisions: 9,
-                      label: intensity.toInt().toString(),
-                      value: intensity,
-                      onChanged: (val) {
-                        final rounded = val.toInt();
-                        if (rounded != _lastHapticIntensity) {
-                          HapticFeedback.selectionClick();
-                          _lastHapticIntensity = rounded;
-                        }
-                        setState(() {
-                          intensity = val;
-                        });
-                      },
+              // Date & toggle card
+              AppSurfaceCard(
+                padding: EdgeInsets.zero,
+                child: Column(
+                  children: [
+                    ListTile(
+                      leading: Icon(
+                        Icons.calendar_today_outlined,
+                        size: 18,
+                        color: scheme.mutedText,
+                      ),
+                      title: const Text(
+                        'Entry date',
+                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+                      ),
+                      subtitle: Text(
+                        formatDdMmYyyy(_entryDate ?? DateTime.now()),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: scheme.mutedText,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      trailing: widget.entry == null
+                          ? TextButton(
+                              onPressed: _pickEntryDate,
+                              child: const Text('Change'),
+                            )
+                          : null,
                     ),
-                  ),
-                  const Text("10"),
-                ],
-              ),
-              const SizedBox(height: 12),
-              const Text("Painkillers Taken?"),
-              const SizedBox(height: 8),
-              SegmentedButton<bool>(
-                segments: const [
-                  ButtonSegment(value: true, label: Text("Yes")),
-                  ButtonSegment(value: false, label: Text("No")),
-                ],
-                selected: {tookPainkillers},
-                onSelectionChanged: (value) {
-                  setState(() {
-                    tookPainkillers = value.first;
-                  });
-                },
-              ),
-              const SizedBox(height: 16),
-              const Text("Next-Day Outcome"),
-              const SizedBox(height: 4),
-              Text(
-                "Did yesterday's migraine persist or did you get well eventually?",
-                style: TextStyle(
-                  fontSize: 12,
-                  color: scheme.onSurface.withValues(alpha: 0.65),
-                ),
-              ),
-              const SizedBox(height: 8),
-              SegmentedButton<MigraineOutcome>(
-                segments: const [
-                  ButtonSegment(
-                    value: MigraineOutcome.unknown,
-                    label: Text("Unknown"),
-                    icon: Icon(Icons.help_outline, size: 16),
-                  ),
-                  ButtonSegment(
-                    value: MigraineOutcome.resolved,
-                    label: Text("Got Better"),
-                    icon: Icon(Icons.check_circle_outline, size: 16),
-                  ),
-                  ButtonSegment(
-                    value: MigraineOutcome.persisted,
-                    label: Text("Persisted"),
-                    icon: Icon(Icons.timelapse, size: 16),
-                  ),
-                ],
-                selected: {outcome},
-                onSelectionChanged: (value) {
-                  setState(() {
-                    outcome = value.first;
-                  });
-                },
-              ),
-              const SizedBox(height: 16),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text("Probable Cause"),
-                  TextButton.icon(
-                    onPressed: _showAddCauseDialog,
-                    icon: const Icon(Icons.add, size: 18),
-                    label: const Text("Add Cause"),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  ..._displayCauses(activeCauses).map((cause) {
-                    final selected = selectedCauses.contains(cause);
-                    return ChoiceChip(
-                      label: Text(cause),
-                      selected: selected,
-                      onSelected: (_) => _toggleCause(cause),
-                      checkmarkColor: scheme.onPrimary,
-                      selectedColor: scheme.primary,
-                      side: BorderSide(
-                        color: selected
-                            ? scheme.primary
-                            : scheme.onSurface.withValues(alpha: 0.16),
-                        width: selected ? 1.5 : 1.0,
+                    Divider(height: 1, indent: 16, endIndent: 16, color: scheme.hairline),
+                    SwitchListTile(
+                      value: hadMigraine,
+                      onChanged: (val) => setState(() => hadMigraine = val),
+                      title: const Text(
+                        'Migraine recorded',
+                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
                       ),
-                      labelStyle: TextStyle(
-                        color: selected ? scheme.onPrimary : scheme.onSurface,
-                        fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                      ),
-                    );
-                  }),
-                  ActionChip(
-                    avatar: const Icon(Icons.add, size: 16),
-                    label: const Text("Add Cause"),
-                    onPressed: _showAddCauseDialog,
-                  ),
-                ],
+                    ),
+                  ],
+                ),
               ),
-              if (_isOtherSelected) ...[
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _otherCauseController,
-                  textInputAction: TextInputAction.done,
-                  decoration: const InputDecoration(
-                    labelText: "What was the other cause? (Optional)",
-                    hintText: "Example: strong perfume, bright sunlight...",
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  dense: true,
-                  value: _saveOtherAsCauseOption,
-                  title: const Text(
-                    "Save this as a reusable cause option",
-                    style: TextStyle(fontSize: 13),
-                  ),
-                  controlAffinity: ListTileControlAffinity.leading,
-                  onChanged: (val) {
-                    setState(() {
-                      _saveOtherAsCauseOption = val ?? true;
-                    });
-                  },
-                ),
-              ],
               const SizedBox(height: 16),
-              const Text("Notes"),
-              const SizedBox(height: 6),
-              TextField(
-                controller: notesController,
-                maxLines: 3,
-                decoration: const InputDecoration(
-                  hintText: "Additional details...",
-                  border: OutlineInputBorder(),
+
+              // Intensity & painkillers card
+              AppSurfaceCard(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Intensity',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          '${intensity.toInt()} / 10',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                            color: severityColor,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    SliderTheme(
+                      data: SliderTheme.of(context).copyWith(
+                        activeTrackColor: severityColor,
+                        thumbColor: severityColor,
+                      ),
+                      child: Slider(
+                        min: 1,
+                        max: 10,
+                        divisions: 9,
+                        label: intensity.toInt().toString(),
+                        value: intensity,
+                        onChanged: (val) {
+                          final rounded = val.toInt();
+                          if (rounded != _lastHapticIntensity) {
+                            HapticFeedback.selectionClick();
+                            _lastHapticIntensity = rounded;
+                          }
+                          setState(() => intensity = val);
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Divider(height: 1, color: scheme.hairline),
+                    const SizedBox(height: 14),
+                    const Text(
+                      'Painkillers taken',
+                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: SegmentedButton<bool>(
+                        segments: const [
+                          ButtonSegment(value: true, label: Text('Yes')),
+                          ButtonSegment(value: false, label: Text('No')),
+                        ],
+                        selected: {tookPainkillers},
+                        onSelectionChanged: (value) =>
+                            setState(() => tookPainkillers = value.first),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'Outcome',
+                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Did this migraine resolve or persist until the end of the day?',
+                      style: TextStyle(fontSize: 12, color: scheme.mutedText),
+                    ),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: SegmentedButton<MigraineOutcome>(
+                        showSelectedIcon: false,
+                        segments: const [
+                          ButtonSegment(
+                            value: MigraineOutcome.unknown,
+                            label: Text('Unknown', style: TextStyle(fontSize: 12)),
+                          ),
+                          ButtonSegment(
+                            value: MigraineOutcome.resolved,
+                            label: Text('Got better', style: TextStyle(fontSize: 12)),
+                          ),
+                          ButtonSegment(
+                            value: MigraineOutcome.persisted,
+                            label: Text('Persisted', style: TextStyle(fontSize: 12)),
+                          ),
+                        ],
+                        selected: {outcome},
+                        onSelectionChanged: (value) =>
+                            setState(() => outcome = value.first),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              // Probable cause card
+              AppSurfaceCard(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Probable cause',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        TextButton.icon(
+                          onPressed: _showAddCauseDialog,
+                          icon: const Icon(Icons.add, size: 16),
+                          label: const Text('Add'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        ..._displayCauses(activeCauses).map((cause) {
+                          final selected = selectedCauses.contains(cause);
+                          return ChoiceChip(
+                            label: Text(cause),
+                            selected: selected,
+                            onSelected: (_) => _toggleCause(cause),
+                            checkmarkColor: scheme.onPrimary,
+                            selectedColor: scheme.primary,
+                            side: BorderSide(
+                              color: selected ? scheme.primary : scheme.hairline,
+                              width: 1.0,
+                            ),
+                            labelStyle: TextStyle(
+                              fontSize: 13,
+                              color: selected
+                                  ? scheme.onPrimary
+                                  : scheme.onSurface,
+                              fontWeight: selected
+                                  ? FontWeight.w600
+                                  : FontWeight.w400,
+                            ),
+                          );
+                        }),
+                        ActionChip(
+                          avatar: const Icon(Icons.add, size: 16),
+                          label: const Text('Add cause'),
+                          onPressed: _showAddCauseDialog,
+                        ),
+                      ],
+                    ),
+                    if (_isOtherSelected) ...[
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _otherCauseController,
+                        textInputAction: TextInputAction.done,
+                        decoration: const InputDecoration(
+                          labelText: 'Other cause (optional)',
+                          hintText: 'Strong perfume, bright glare',
+                        ),
+                      ),
+                      CheckboxListTile(
+                        contentPadding: EdgeInsets.zero,
+                        dense: true,
+                        value: _saveOtherAsCauseOption,
+                        title: const Text(
+                          'Save as reusable cause option',
+                          style: TextStyle(fontSize: 13),
+                        ),
+                        controlAffinity: ListTileControlAffinity.leading,
+                        onChanged: (val) =>
+                            setState(() => _saveOtherAsCauseOption = val ?? true),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              // Notes card
+              AppSurfaceCard(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Notes',
+                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: notesController,
+                      maxLines: 3,
+                      decoration: const InputDecoration(
+                        hintText: 'Symptoms, aura, relief tried',
+                      ),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton(
-                  onPressed: _saveEntry,
-                  child: Text(
-                    widget.entry == null ? "Save Entry" : "Update Entry",
-                  ),
-                ),
+
+              FilledButton(
+                onPressed: _saveEntry,
+                child: Text(widget.entry == null ? 'Save entry' : 'Update entry'),
               ),
             ],
           ),
@@ -582,8 +652,6 @@ class _LogMigrainePageState extends ConsumerState<LogMigrainePage> {
 
   bool get _isOtherSelected => selectedCauses.contains(_otherCauseLabel);
 
-  List<String> _buildCausesForSave() => log_utils.buildCausesForSave(
-        selectedCauses,
-        _otherCauseController.text,
-      );
+  List<String> _buildCausesForSave() =>
+      log_utils.buildCausesForSave(selectedCauses, _otherCauseController.text);
 }

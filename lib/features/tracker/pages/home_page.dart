@@ -1,6 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:migraine_tracker/core/theme/app_motion.dart';
+import 'package:migraine_tracker/core/theme/app_theme.dart';
+import 'package:migraine_tracker/core/widgets/app_animated.dart';
+import 'package:migraine_tracker/core/widgets/app_snackbar.dart';
+import 'package:migraine_tracker/core/widgets/app_surface.dart';
 import 'package:migraine_tracker/features/settings/providers/settings_provider.dart';
 import 'package:migraine_tracker/features/tracker/models/migraine_entry.dart';
 import 'package:migraine_tracker/features/tracker/providers/entries_provider.dart';
@@ -9,6 +14,7 @@ import '_widgets/home_widgets.dart';
 import '_widgets/prediction_card.dart';
 import 'history_page.dart';
 import 'log_page.dart';
+import 'view_page.dart';
 
 class HomePage extends ConsumerStatefulWidget {
   const HomePage({super.key, required this.dob, this.name});
@@ -36,15 +42,13 @@ class _HomePageState extends ConsumerState<HomePage> {
     final entries = ref.read(migraineEntriesProvider).value ?? const [];
     final todayEntry = home_utils.entryForDate(entries, DateTime.now());
     await Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => LogMigrainePage(entry: todayEntry)),
+      AppMotion.route(LogMigrainePage(entry: todayEntry)),
     );
     await _loadStats();
   }
 
   Future<void> _openHistory() async {
-    await Navigator.of(
-      context,
-    ).push(MaterialPageRoute(builder: (_) => const HistoryPage()));
+    await Navigator.of(context).push(AppMotion.route(const HistoryPage()));
   }
 
   Future<void> _loadStats() async {
@@ -52,9 +56,7 @@ class _HomePageState extends ConsumerState<HomePage> {
     _maybeShowBirthdayDialog();
   }
 
-  bool _isBirthdayToday() {
-    return home_utils.isBirthdayToday(widget.dob);
-  }
+  bool _isBirthdayToday() => home_utils.isBirthdayToday(widget.dob);
 
   Future<void> _maybeShowBirthdayDialog() async {
     if (_birthdayDialogShown || !_isBirthdayToday() || !mounted) return;
@@ -71,58 +73,40 @@ class _HomePageState extends ConsumerState<HomePage> {
         barrierDismissible: false,
         builder: (context) {
           final scheme = Theme.of(context).colorScheme;
-          return Dialog(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(18),
+          return AlertDialog(
+            title: Text(
+              widget.name == null || widget.name!.isEmpty
+                  ? 'Happy birthday'
+                  : 'Happy birthday, ${widget.name}',
             ),
-            child: Stack(
+            content: Row(
               children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 24, 20, 18),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const SizedBox(height: 8),
-                      Text(
-                        "Happy Birthday!",
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        widget.name == null || widget.name!.isEmpty
-                            ? "Wishing you a great year ahead!"
-                            : "Happy Birthday, ${widget.name}! Wishing you a great year ahead!",
-                      ),
-                      const SizedBox(height: 14),
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.celebration_rounded,
-                            color: scheme.secondary,
-                          ),
-                          const SizedBox(width: 8),
-                          Icon(Icons.auto_awesome, color: scheme.primary),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                Positioned(
-                  top: 6,
-                  left: 6,
-                  child: IconButton(
-                    icon: const Icon(Icons.close),
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
+                Icon(Icons.celebration_outlined, color: scheme.secondary),
+                const SizedBox(width: 10),
+                const Expanded(
+                  child: Text('Wishing you a calm and pain-free year ahead.'),
                 ),
               ],
             ),
+            actions: [
+              FilledButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Thanks'),
+              ),
+            ],
           );
         },
       );
       await settingsRepository.saveBirthdayAnnouncedYear(nowYear);
     });
+  }
+
+  String _monthName(DateTime date) {
+    const names = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    ];
+    return '${names[date.month - 1]} ${date.day}, ${date.year}';
   }
 
   @override
@@ -136,14 +120,9 @@ class _HomePageState extends ConsumerState<HomePage> {
 
     final now = DateTime.now();
     final monthCount = entries
-        .where(
-          (entry) =>
-              entry.date.year == now.year && entry.date.month == now.month,
-        )
+        .where((e) => e.date.year == now.year && e.date.month == now.month)
         .length;
-    final yearCount = entries
-        .where((entry) => entry.date.year == now.year)
-        .length;
+    final yearCount = entries.where((e) => e.date.year == now.year).length;
     final lastEntry = entries.isEmpty ? null : entries.first;
     final todayEntry = home_utils.entryForDate(entries, now);
     final yesterday = now.subtract(const Duration(days: 1));
@@ -151,162 +130,151 @@ class _HomePageState extends ConsumerState<HomePage> {
     final needsYesterdayFollowUp = yesterdayEntry != null &&
         yesterdayEntry.hadMigraine &&
         yesterdayEntry.outcome == MigraineOutcome.unknown;
+
     final lastDays = home_utils.daysSince(lastEntry?.date);
     final lastText = lastEntry == null
-        ? "No entries"
+        ? '—'
         : (lastDays == 0
-              ? "Today"
+              ? 'Today'
               : lastDays == 1
-              ? "Yesterday"
-              : "$lastDays days ago");
+              ? '1d ago'
+              : '${lastDays}d ago');
     final lastDetails = lastEntry == null
-        ? "Log your first migraine to see details."
-        : "Intensity ${lastEntry.intensity} • ${home_utils.formatDate(lastEntry.date)}";
+        ? 'Log your first migraine to track trends.'
+        : 'Intensity ${lastEntry.intensity}/10 · ${home_utils.formatDate(lastEntry.date)}';
     final isBirthday = _isBirthdayToday();
+    final displayName = widget.name?.trim();
+    final age = home_utils.calculateAge(widget.dob);
 
     return Scaffold(
-      appBar: AppBar(title: const Text("Home")),
+      appBar: AppBar(title: const Text('Home')),
       body: RefreshIndicator(
         onRefresh: _loadStats,
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              HeroCard(
-                title: isBirthday
-                    ? (widget.name == null || widget.name!.isEmpty
-                          ? "Happy Birthday!"
-                          : "Happy Birthday, ${widget.name}!")
-                    : (widget.name == null || widget.name!.isEmpty
-                          ? "Welcome!"
-                          : "Welcome, ${widget.name}!"),
-                subtitle: isBirthday
-                    ? "Today is your day. Take it easy and stay hydrated."
-                    : "Age ${home_utils.calculateAge(widget.dob)} • Track migraines with clarity.",
-                onTap: _openLogMigraine,
-                primaryLabel: todayEntry == null
-                    ? "Log Today's Entry"
-                    : "Edit Today's Entry",
-                primaryAction: _openLogMigraine,
-                secondaryLabel: "View History",
-                secondaryAction: _openHistory,
-                isBirthday: isBirthday,
-              ),
-              if (isBirthday) ...[
-                const SizedBox(height: 14),
-                const BirthdayBanner(),
-              ],
-              const SizedBox(height: 16),
-              const PredictionCard(),
-              if (needsYesterdayFollowUp) ...[
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+          child: AppEntrance(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                HeroCard(
+                  contextLabel: isBirthday ? 'Birthday' : _monthName(now),
+                  title: isBirthday
+                      ? (displayName == null || displayName.isEmpty
+                            ? 'Happy birthday'
+                            : 'Happy birthday, $displayName')
+                      : (displayName == null || displayName.isEmpty
+                            ? 'Migraine log'
+                            : displayName),
+                  subtitle: isBirthday
+                      ? 'Take it easy today and keep your log handy.'
+                      : 'Age $age · Local, private symptom log',
+                  onTap: _openLogMigraine,
+                  primaryLabel: todayEntry == null ? 'Log today' : 'Edit today',
+                  primaryAction: _openLogMigraine,
+                  secondaryLabel: 'History',
+                  secondaryAction: _openHistory,
+                  isBirthday: isBirthday,
+                ),
+                if (isBirthday) ...[
+                  const SizedBox(height: 12),
+                  const BirthdayBanner(),
+                ],
                 const SizedBox(height: 16),
-                FollowUpCard(
-                  onResolved: () async {
-                    if (yesterdayEntry.id == null) return;
-                    await ref
-                        .read(migraineEntriesProvider.notifier)
-                        .updateOutcome(
-                          yesterdayEntry.id!,
-                          MigraineOutcome.resolved,
-                        );
-                    if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text("Recorded: Yesterday's migraine resolved."),
-                        duration: Duration(seconds: 2),
-                      ),
-                    );
-                  },
-                  onPersisted: () async {
-                    if (yesterdayEntry.id == null) return;
-                    await ref
-                        .read(migraineEntriesProvider.notifier)
-                        .updateOutcome(
-                          yesterdayEntry.id!,
-                          MigraineOutcome.persisted,
-                        );
-                    if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text("Recorded: Yesterday's migraine persisted."),
-                        duration: Duration(seconds: 2),
-                      ),
-                    );
-                  },
+                const PredictionCard(),
+                if (needsYesterdayFollowUp)
+                  FollowUpCard(
+                    key: ValueKey('follow-up-${yesterdayEntry.id}'),
+                    onSelectOutcome: (outcome) async {
+                      if (yesterdayEntry.id == null) return;
+                      await ref
+                          .read(migraineEntriesProvider.notifier)
+                          .updateOutcome(yesterdayEntry.id!, outcome);
+                      if (!context.mounted) return;
+                      AppSnackBar.showSuccess(
+                        context,
+                        title: 'Outcome recorded',
+                        message: outcome == MigraineOutcome.resolved
+                            ? 'Marked yesterday as got better.'
+                            : 'Marked yesterday as persisted.',
+                      );
+                    },
+                  ),
+                const SizedBox(height: 24),
+                const AppSectionTitle(
+                  title: 'At a glance',
+                  subtitle: 'Current frequency and recency',
                 ),
-              ],
-              const SizedBox(height: 24),
-              const SectionTitle(
-                title: "At a Glance",
-                subtitle: "Current period highlights",
-              ),
-              const SizedBox(height: 12),
-              SizedBox(
-                height: 148,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  children:
-                      [
-                            StatCard(
-                              title: "Last Migraine",
-                              value: lastText,
-                              icon: Icons.schedule_rounded,
-                            ),
-                            StatCard(
-                              title: "This Month",
-                              value: "$monthCount",
-                              suffix: "events",
-                              icon: Icons.calendar_month_rounded,
-                            ),
-                            StatCard(
-                              title: "This Year",
-                              value: "$yearCount",
-                              suffix: "events",
-                              icon: Icons.insights_rounded,
-                            ),
-                          ]
-                          .map(
-                            (card) => Padding(
-                              padding: const EdgeInsets.only(right: 12),
-                              child: card,
-                            ),
-                          )
-                          .toList(),
-                ),
-              ),
-              const SizedBox(height: 24),
-              const SectionTitle(
-                title: "Last Entry",
-                subtitle: "Most recent recorded migraine",
-              ),
-              const SizedBox(height: 12),
-              lastEntry == null
-                  ? EmptyStateCard(
-                      icon: Icons.note_add_outlined,
-                      title: "No migraine logs yet",
-                      subtitle:
-                          "Start with your first entry to unlock trends and insights.",
-                      actionLabel: "Log now",
-                      onAction: _openLogMigraine,
-                    )
-                  : DetailCard(
-                      title: "Latest log",
-                      subtitle: lastDetails,
-                      trailing: Text(
-                        lastEntry.causes.isEmpty
-                            ? "No causes tagged"
-                            : lastEntry.causes.join(" • "),
-                        textAlign: TextAlign.right,
-                        style: TextStyle(
-                          color: Theme.of(
-                            context,
-                          ).colorScheme.onSurface.withValues(alpha: 0.7),
-                        ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: StatCard(
+                        title: 'Last episode',
+                        value: lastText,
+                        suffix: lastEntry == null ? 'no logs' : 'logged',
                       ),
                     ),
-            ],
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: StatCard(
+                        title: 'This month',
+                        value: '$monthCount',
+                        suffix: monthCount == 1 ? 'episode' : 'episodes',
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: StatCard(
+                        title: 'This year',
+                        value: '$yearCount',
+                        suffix: yearCount == 1 ? 'episode' : 'episodes',
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 24),
+                const AppSectionTitle(
+                  title: 'Latest entry',
+                  subtitle: 'Most recent recorded migraine',
+                ),
+                const SizedBox(height: 12),
+                lastEntry == null
+                    ? EmptyStateCard(
+                        icon: Icons.note_add_outlined,
+                        title: 'No entries yet',
+                        subtitle: 'Log your first episode to view insights.',
+                        actionLabel: 'Log entry',
+                        onAction: _openLogMigraine,
+                      )
+                    : DetailCard(
+                        title: lastEntry.causes.isEmpty
+                            ? 'No triggers tagged'
+                            : lastEntry.causes.take(3).join(' · '),
+                        subtitle: lastDetails,
+                        onTap: () => Navigator.of(context).push(
+                          viewMigraineRoute(entry: lastEntry),
+                        ),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            AppStatusDot(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .severityColor(lastEntry.intensity),
+                              size: 7,
+                            ),
+                            const SizedBox(width: 6),
+                            Icon(
+                              Icons.chevron_right_rounded,
+                              size: 18,
+                              color: Theme.of(context).colorScheme.mutedText,
+                            ),
+                          ],
+                        ),
+                      ),
+              ],
+            ),
           ),
         ),
       ),

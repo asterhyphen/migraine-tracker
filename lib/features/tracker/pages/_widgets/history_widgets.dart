@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:migraine_tracker/features/tracker/models/migraine_entry.dart';
+import 'package:migraine_tracker/core/theme/app_theme.dart';
 import 'package:migraine_tracker/core/utils/date_utils.dart';
+import 'package:migraine_tracker/core/widgets/app_animated.dart';
+import 'package:migraine_tracker/core/widgets/app_surface.dart';
+import 'package:migraine_tracker/features/tracker/models/migraine_entry.dart';
 
 class HistorySearchField extends StatelessWidget {
   const HistorySearchField({
@@ -22,29 +25,15 @@ class HistorySearchField extends StatelessWidget {
       onChanged: onChanged,
       textInputAction: TextInputAction.search,
       decoration: InputDecoration(
-        prefixIcon: const Icon(Icons.search_rounded),
+        prefixIcon: Icon(Icons.search_rounded, size: 18, color: scheme.mutedText),
         suffixIcon: controller.text.isEmpty
             ? null
             : IconButton(
                 onPressed: onClear,
-                icon: const Icon(Icons.close_rounded),
+                icon: Icon(Icons.close_rounded, size: 18, color: scheme.mutedText),
                 tooltip: 'Clear search',
               ),
-        hintText: 'Search history',
-        filled: true,
-        fillColor: scheme.surface.withValues(alpha: 0.72),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(
-            color: scheme.onSurface.withValues(alpha: 0.12),
-          ),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(
-            color: scheme.onSurface.withValues(alpha: 0.12),
-          ),
-        ),
+        hintText: 'Search',
       ),
     );
   }
@@ -58,21 +47,16 @@ class HistoryNoResultsState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Container(
+    return AppSurfaceCard(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: scheme.onSurface.withValues(alpha: 0.12)),
-        color: scheme.surface.withValues(alpha: 0.72),
-      ),
       child: Row(
         children: [
-          Icon(Icons.search_off_rounded, color: scheme.primary),
+          Icon(Icons.search_off_rounded, size: 18, color: scheme.mutedText),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              'No entries found for "$query".',
-              style: TextStyle(color: scheme.onSurface.withValues(alpha: 0.72)),
+              'No entries found for "$query"',
+              style: TextStyle(fontSize: 13, color: scheme.secondaryText),
             ),
           ),
         ],
@@ -89,35 +73,30 @@ class HistoryEmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: scheme.onSurface.withValues(alpha: 0.12)),
-        color: scheme.surface.withValues(alpha: 0.72),
-      ),
+    return AppSurfaceCard(
+      padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(Icons.history_toggle_off_rounded, color: scheme.primary),
+              Icon(Icons.history_outlined, size: 18, color: scheme.mutedText),
               const SizedBox(width: 8),
               const Text(
-                "No history yet",
-                style: TextStyle(fontWeight: FontWeight.w700),
+                'No history yet',
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           Text(
-            "When you log entries, they will appear here for quick edit and review.",
-            style: TextStyle(color: scheme.onSurface.withValues(alpha: 0.72)),
+            'Logged episodes will appear here for review and editing.',
+            style: TextStyle(fontSize: 13, color: scheme.mutedText),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
           FilledButton.tonal(
             onPressed: onLogMissedDay,
-            child: const Text("Log missed day"),
+            child: const Text('Log missed day'),
           ),
         ],
       ),
@@ -134,49 +113,36 @@ class HistorySummaryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final latest = entries.first;
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: scheme.onSurface.withValues(alpha: 0.12)),
-        gradient: LinearGradient(
-          colors: [
-            scheme.surface.withValues(alpha: 0.86),
-            scheme.surface.withValues(alpha: 0.70),
-          ],
-        ),
-      ),
+    return AppSurfaceCard(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      radius: 14,
       child: Row(
         children: [
-          Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: scheme.primary.withValues(alpha: 0.18),
-            ),
-            child: Icon(Icons.history_rounded, color: scheme.primary),
-          ),
-          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  "${entries.length} total entries",
-                  style: const TextStyle(fontWeight: FontWeight.w700),
+                  '${entries.length} ${entries.length == 1 ? 'entry' : 'entries'}',
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  "Latest: ${formatDayAndDate(latest.date)}",
+                  'Latest · ${formatDayAndDate(latest.date)}',
                   style: TextStyle(
-                    color: scheme.onSurface.withValues(alpha: 0.68),
                     fontSize: 12,
+                    color: scheme.mutedText,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ],
             ),
           ),
+          Icon(Icons.history_rounded, size: 18, color: scheme.mutedText),
         ],
       ),
     );
@@ -202,79 +168,111 @@ class HistoryEntryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final severityColor = scheme.severityColor(entry.intensity);
     final causes = entry.causes.isEmpty
-        ? "Unknown"
-        : entry.causes.take(3).join(" • ");
+        ? 'No triggers tagged'
+        : entry.causes.take(3).join(' · ');
 
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: scheme.onSurface.withValues(alpha: 0.12)),
-            color: scheme.surface.withValues(alpha: 0.72),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(12),
-                  color: scheme.primary.withValues(alpha: 0.15),
+    final outcomeColor = switch (entry.outcome) {
+      MigraineOutcome.resolved => scheme.positive,
+      MigraineOutcome.persisted => scheme.severe,
+      MigraineOutcome.unknown => null,
+    };
+
+    return AppPressScale(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: AppSurfaceCard(
+        padding: const EdgeInsets.fromLTRB(12, 12, 4, 12),
+        radius: 14,
+        child: Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(10),
+                color: severityColor.withValues(alpha: 0.14),
+                border: Border.all(
+                  color: severityColor.withValues(alpha: 0.24),
                 ),
-                child: Center(
-                  child: Text(
-                    entry.intensity.toString(),
-                    style: TextStyle(
-                      fontWeight: FontWeight.w800,
-                      color: scheme.primary,
-                    ),
+              ),
+              child: Center(
+                child: Text(
+                  '${entry.intensity}',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: severityColor,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      formatDay(entry.date),
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      formatDate(entry.date),
-                      style: TextStyle(
-                        color: scheme.onSurface.withValues(alpha: 0.72),
-                        fontSize: 12,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          formatDay(entry.date),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
                       ),
-                    ),
-                    if (causes.isNotEmpty) ...[
-                      const SizedBox(height: 4),
+                      const SizedBox(width: 8),
                       Text(
-                        causes,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
+                        formatDate(entry.date),
                         style: TextStyle(
-                          color: scheme.onSurface.withValues(alpha: 0.72),
+                          fontSize: 12,
+                          color: scheme.mutedText,
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
                     ],
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    causes,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: scheme.secondaryText,
+                    ),
+                  ),
+                  if (outcomeColor != null) ...[
+                    const SizedBox(height: 6),
+                    AppStateSwitcher(
+                      child: AppBadge(
+                        key: ValueKey('hist-outcome-${entry.id}-${entry.outcome.value}'),
+                        label: entry.outcome.label,
+                        color: outcomeColor,
+                        dotColor: outcomeColor,
+                        radius: 6,
+                      ),
+                    ),
                   ],
-                ),
+                ],
               ),
-              IconButton(
-                onPressed: onDelete,
-                icon: const Icon(Icons.delete_outline),
-                tooltip: "Delete entry",
+            ),
+            IconButton(
+              onPressed: onDelete,
+              icon: Icon(
+                Icons.delete_outline_rounded,
+                size: 18,
+                color: scheme.mutedText,
               ),
-            ],
-          ),
+              tooltip: 'Delete entry',
+            ),
+          ],
         ),
       ),
     );
@@ -295,34 +293,24 @@ class MonthHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Text(
-          title,
-          style: TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w700,
-            color: scheme.primary,
+        Expanded(
+          child: Text(
+            title,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: scheme.onSurface,
+            ),
           ),
         ),
         if (count != null)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-            decoration: BoxDecoration(
-              color: scheme.primary.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: scheme.primary.withValues(alpha: 0.22),
-              ),
-            ),
-            child: Text(
-              count == 1 ? "1 entry" : "$count entries",
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: scheme.primary,
-              ),
+          Text(
+            count == 1 ? '1 entry' : '$count entries',
+            style: TextStyle(
+              fontSize: 12,
+              color: scheme.mutedText,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
       ],

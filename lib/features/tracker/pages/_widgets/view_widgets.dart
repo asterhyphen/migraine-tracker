@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:migraine_tracker/core/theme/app_theme.dart';
+import 'package:migraine_tracker/core/widgets/app_surface.dart';
 import '../_utils/view_utils.dart';
 
 class ComparisonStatsCard extends StatelessWidget {
@@ -10,45 +12,36 @@ class ComparisonStatsCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
 
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: scheme.onSurface.withValues(alpha: 0.13)),
-        color: scheme.surface.withValues(alpha: 0.74),
-      ),
+    return AppSurfaceCard(
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            "Compared with your logs",
-            style: TextStyle(
-              fontSize: 12,
-              color: scheme.onSurface.withValues(alpha: 0.7),
-            ),
+            'Compared with your logs',
+            style: TextStyle(fontSize: 12, color: scheme.mutedText),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           LayoutBuilder(
             builder: (context, constraints) {
               final isNarrow = constraints.maxWidth < 340;
               final cards = [
                 StatTile(
-                  label: "Overall avg",
+                  label: 'Overall avg',
                   value: stats.averageIntensity.toStringAsFixed(1),
                   detail: _deltaLabel(stats.intensityDelta),
                 ),
                 StatTile(
-                  label: "This month avg",
-                  value: stats.monthAverageIntensity?.toStringAsFixed(1) ?? "-",
+                  label: 'Month avg',
+                  value: stats.monthAverageIntensity?.toStringAsFixed(1) ?? '—',
                   detail: stats.monthIntensityDelta == null
-                      ? "No other logs"
+                      ? 'No other logs'
                       : _deltaLabel(stats.monthIntensityDelta!),
                 ),
                 StatTile(
-                  label: "Range",
-                  value: "${stats.minIntensity}-${stats.maxIntensity}",
-                  detail: "Above ${stats.percentile}% of logs",
+                  label: 'Range',
+                  value: '${stats.minIntensity}–${stats.maxIntensity}',
+                  detail: 'Above ${stats.percentile}% of logs',
                 ),
               ];
 
@@ -75,10 +68,11 @@ class ComparisonStatsCard extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           Text(
-            "Based on ${stats.totalCompared} other ${stats.totalCompared == 1 ? 'migraine entry' : 'migraine entries'}.",
+            'Based on ${stats.totalCompared} other ${stats.totalCompared == 1 ? 'entry' : 'entries'}',
             style: TextStyle(
-              fontSize: 12,
-              color: scheme.onSurface.withValues(alpha: 0.62),
+              fontSize: 11,
+              color: scheme.mutedText,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         ],
@@ -88,8 +82,8 @@ class ComparisonStatsCard extends StatelessWidget {
 
   static String _deltaLabel(double value) {
     final absValue = value.abs().toStringAsFixed(1);
-    if (value.abs() < 0.05) return "Same as avg";
-    return value > 0 ? "$absValue above avg" : "$absValue below avg";
+    if (value.abs() < 0.05) return 'Same as avg';
+    return value > 0 ? '+$absValue vs avg' : '-$absValue vs avg';
   }
 }
 
@@ -113,22 +107,23 @@ class StatTile extends StatelessWidget {
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(10),
-        color: scheme.primary.withValues(alpha: 0.08),
+        color: scheme.raisedSurface,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             label,
-            style: TextStyle(
-              fontSize: 11,
-              color: scheme.onSurface.withValues(alpha: 0.62),
-            ),
+            style: TextStyle(fontSize: 11, color: scheme.mutedText),
           ),
           const SizedBox(height: 4),
           Text(
             value,
-            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+            style: const TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w600,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
           ),
           const SizedBox(height: 2),
           Text(
@@ -137,7 +132,8 @@ class StatTile extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontSize: 11,
-              color: scheme.onSurface.withValues(alpha: 0.72),
+              color: scheme.secondaryText,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         ],
