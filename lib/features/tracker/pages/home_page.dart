@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:migraine_tracker/core/theme/app_motion.dart';
 import 'package:migraine_tracker/core/theme/app_theme.dart';
-import 'package:migraine_tracker/core/widgets/app_animated.dart';
 import 'package:migraine_tracker/core/widgets/app_snackbar.dart';
 import 'package:migraine_tracker/core/widgets/app_surface.dart';
 import 'package:migraine_tracker/features/settings/providers/settings_provider.dart';
@@ -28,6 +27,7 @@ class HomePage extends ConsumerStatefulWidget {
 
 class _HomePageState extends ConsumerState<HomePage> {
   bool _birthdayDialogShown = false;
+  int? _confirmingFollowUpEntryId;
 
   @override
   void initState() {
@@ -131,6 +131,9 @@ class _HomePageState extends ConsumerState<HomePage> {
         yesterdayEntry.hadMigraine &&
         yesterdayEntry.outcome == MigraineOutcome.unknown;
 
+    final showFollowUp = needsYesterdayFollowUp ||
+        (_confirmingFollowUpEntryId != null &&
+            yesterdayEntry?.id == _confirmingFollowUpEntryId);
     final lastDays = home_utils.daysSince(lastEntry?.date);
     final lastText = lastEntry == null
         ? '—'
@@ -153,10 +156,9 @@ class _HomePageState extends ConsumerState<HomePage> {
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
-          child: AppEntrance(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
                 HeroCard(
                   contextLabel: isBirthday ? 'Birthday' : _monthName(now),
                   title: isBirthday
@@ -182,14 +184,16 @@ class _HomePageState extends ConsumerState<HomePage> {
                 ],
                 const SizedBox(height: 16),
                 const PredictionCard(),
-                if (needsYesterdayFollowUp)
+                if (showFollowUp && yesterdayEntry != null)
                   FollowUpCard(
                     key: ValueKey('follow-up-${yesterdayEntry.id}'),
                     onSelectOutcome: (outcome) async {
-                      if (yesterdayEntry.id == null) return;
+                      final id = yesterdayEntry.id;
+                      if (id == null) return;
+                      setState(() => _confirmingFollowUpEntryId = id);
                       await ref
                           .read(migraineEntriesProvider.notifier)
-                          .updateOutcome(yesterdayEntry.id!, outcome);
+                          .updateOutcome(id, outcome);
                       if (!context.mounted) return;
                       AppSnackBar.showSuccess(
                         context,
@@ -198,6 +202,10 @@ class _HomePageState extends ConsumerState<HomePage> {
                             ? 'Marked yesterday as got better.'
                             : 'Marked yesterday as persisted.',
                       );
+                    },
+                    onDismissComplete: () {
+                      if (!mounted) return;
+                      setState(() => _confirmingFollowUpEntryId = null);
                     },
                   ),
                 const SizedBox(height: 24),
@@ -274,7 +282,6 @@ class _HomePageState extends ConsumerState<HomePage> {
                         ),
                       ),
               ],
-            ),
           ),
         ),
       ),

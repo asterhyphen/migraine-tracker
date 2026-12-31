@@ -185,7 +185,7 @@ class _AppShellState extends ConsumerState<AppShell> {
           .entryForDate(DateTime.now());
       if (!mounted) return;
       await Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => LogMigrainePage(entry: todayEntry)),
+        AppMotion.route(LogMigrainePage(entry: todayEntry)),
       );
     } finally {
       _openingLogFromExternalAction = false;
@@ -308,18 +308,22 @@ class _AppShellState extends ConsumerState<AppShell> {
       ),
     ];
 
+    final reduced = MediaQuery.disableAnimationsOf(context);
     final scaffold = Scaffold(
-      body: AnimatedSwitcher(
-        duration: AppMotion.fast,
-        switchInCurve: AppMotion.curve,
-        switchOutCurve: AppMotion.exitCurve,
-        transitionBuilder: (child, animation) {
-          return FadeTransition(opacity: animation, child: child);
-        },
-        child: KeyedSubtree(
-          key: ValueKey(_currentIndex),
-          child: pages[_currentIndex],
-        ),
+      body: IndexedStack(
+        index: _currentIndex,
+        children: [
+          for (var i = 0; i < pages.length; i++)
+            TickerMode(
+              enabled: _currentIndex == i,
+              child: AnimatedOpacity(
+                opacity: _currentIndex == i ? 1.0 : 0.0,
+                duration: reduced ? Duration.zero : AppMotion.fast,
+                curve: AppMotion.curve,
+                child: pages[i],
+              ),
+            ),
+        ],
       ),
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _currentIndex,

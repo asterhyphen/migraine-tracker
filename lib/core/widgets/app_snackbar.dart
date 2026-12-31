@@ -101,16 +101,16 @@ class _SnackBarCardState extends State<_SnackBarCard>
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: AppMotion.medium,
+      duration: AppMotion.normal,
     )..forward();
     final curved = CurvedAnimation(parent: _controller, curve: AppMotion.curve);
     _fade = CurvedAnimation(
       parent: _controller,
-      curve: const Interval(0.0, 0.75, curve: AppMotion.curve),
+      curve: const Interval(0.0, 0.80, curve: AppMotion.curve),
     );
     _lift = Tween<double>(begin: 12, end: 0).animate(curved);
-    _scale = Tween<double>(begin: 0.975, end: 1.0).animate(curved);
-    _iconScale = Tween<double>(begin: 0.88, end: 1.0).animate(curved);
+    _scale = Tween<double>(begin: 0.97, end: 1.0).animate(curved);
+    _iconScale = Tween<double>(begin: 0.92, end: 1.0).animate(curved);
   }
 
   @override
@@ -124,6 +124,7 @@ class _SnackBarCardState extends State<_SnackBarCard>
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
+    final reduced = MediaQuery.disableAnimationsOf(context);
     final accent = switch (widget.tone) {
       AppSnackBarTone.success => scheme.positive,
       AppSnackBarTone.error => scheme.severe,
@@ -139,15 +140,17 @@ class _SnackBarCardState extends State<_SnackBarCard>
     return AnimatedBuilder(
       animation: _controller,
       builder: (context, child) {
-        return Opacity(
+        final content = Opacity(
           opacity: _fade.value.clamp(0, 1),
-          child: Transform.translate(
-            offset: Offset(0, _lift.value),
-            child: Transform.scale(
-              scale: _scale.value,
-              alignment: Alignment.bottomCenter,
-              child: child,
-            ),
+          child: child,
+        );
+        if (reduced) return content;
+        return Transform.translate(
+          offset: Offset(0, _lift.value),
+          child: Transform.scale(
+            scale: _scale.value,
+            alignment: Alignment.bottomCenter,
+            child: content,
           ),
         );
       },
@@ -173,7 +176,7 @@ class _SnackBarCardState extends State<_SnackBarCard>
           child: Row(
             children: [
               Transform.scale(
-                scale: _iconScale.value,
+                scale: reduced ? 1.0 : _iconScale.value,
                 child: Container(
                   width: 34,
                   height: 34,

@@ -153,10 +153,9 @@ class _StatsPageState extends ConsumerState<StatsPage> {
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
           child: entries.isEmpty
               ? const stats_widgets.StatsEmptyState()
-              : AppEntrance(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
                       stats_widgets.StatsFilterBar(
                         selectedMonth: selectedMonth,
                         compareMonth: compareMonth,
@@ -298,7 +297,6 @@ class _StatsPageState extends ConsumerState<StatsPage> {
                       ),
                     ],
                   ),
-                ),
         ),
       ),
     );

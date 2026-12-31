@@ -96,6 +96,7 @@ class _CauseManagerSheetState extends State<CauseManagerSheet> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final reduced = MediaQuery.disableAnimationsOf(context);
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
     final hasValidInput = _newCauseController.text.trim().isNotEmpty;
 
@@ -107,7 +108,7 @@ class _CauseManagerSheetState extends State<CauseManagerSheet> {
       },
       child: SafeArea(
         child: AnimatedPadding(
-          duration: AppMotion.fast,
+          duration: reduced ? Duration.zero : AppMotion.fast,
           curve: AppMotion.curve,
           padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + bottomInset),
           child: ConstrainedBox(
@@ -165,9 +166,9 @@ class _CauseManagerSheetState extends State<CauseManagerSheet> {
                         curve: AppMotion.curve,
                         opacity: hasValidInput ? 1.0 : 0.42,
                         child: AnimatedScale(
-                          duration: AppMotion.normal,
+                          duration: reduced ? Duration.zero : AppMotion.normal,
                           curve: AppMotion.curve,
-                          scale: hasValidInput ? 1.0 : 0.94,
+                          scale: (!reduced && !hasValidInput) ? 0.94 : 1.0,
                           child: FilledButton(
                             onPressed: hasValidInput ? _addCause : null,
                             child: const Text('Add'),

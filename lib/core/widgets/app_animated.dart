@@ -22,6 +22,7 @@ class AppStateSwitcher extends StatelessWidget {
   Widget build(BuildContext context) {
     final reduced = MediaQuery.disableAnimationsOf(context);
     final effectiveDuration = reduced ? Duration.zero : duration;
+    final effectiveReverse = reduced ? Duration.zero : AppMotion.exit;
 
     return AnimatedSize(
       duration: effectiveDuration,
@@ -30,6 +31,7 @@ class AppStateSwitcher extends StatelessWidget {
       clipBehavior: Clip.none,
       child: AnimatedSwitcher(
         duration: effectiveDuration,
+        reverseDuration: effectiveReverse,
         switchInCurve: AppMotion.curve,
         switchOutCurve: AppMotion.exitCurve,
         layoutBuilder: (currentChild, previousChildren) {
@@ -62,8 +64,9 @@ class AppStateSwitcher extends StatelessWidget {
   }
 }
 
-/// Collapses or expands a widget smoothly using opacity and size animation.
-class AppCollapsible extends StatelessWidget {
+/// Interruptible expand/collapse container that keeps its child mounted during
+/// exit so opacity and height fade out cleanly in sync.
+class AppCollapsible extends StatefulWidget {
   const AppCollapsible({
     super.key,
     required this.visible,
@@ -76,22 +79,75 @@ class AppCollapsible extends StatelessWidget {
   final Duration duration;
 
   @override
-  Widget build(BuildContext context) {
-    final reduced = MediaQuery.disableAnimationsOf(context);
-    final effectiveDuration = reduced ? Duration.zero : duration;
+  State<AppCollapsible> createState() => _AppCollapsibleState();
+}
 
+class _AppCollapsibleState extends State<AppCollapsible>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _curved;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: widget.duration,
+      reverseDuration: AppMotion.exit,
+      value: widget.visible ? 1.0 : 0.0,
+    )..addStatusListener((_) {
+        if (mounted) setState(() {});
+      });
+    _curved = CurvedAnimation(
+      parent: _controller,
+      curve: AppMotion.curve,
+      reverseCurve: AppMotion.exitCurve,
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant AppCollapsible oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.duration != widget.duration) {
+      _controller.duration = widget.duration;
+    }
+    if (oldWidget.visible != widget.visible) {
+      final reduced = MediaQuery.disableAnimationsOf(context);
+      if (reduced) {
+        _controller.value = widget.visible ? 1.0 : 0.0;
+      } else if (widget.visible) {
+        _controller.forward();
+      } else {
+        _controller.reverse();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final active = widget.visible || _controller.isAnimating;
     return ClipRect(
-      child: AnimatedSize(
-        duration: effectiveDuration,
-        curve: AppMotion.curve,
-        alignment: Alignment.topCenter,
-        child: AnimatedOpacity(
-          duration: effectiveDuration,
-          curve: AppMotion.curve,
-          opacity: visible ? 1.0 : 0.0,
-          child: visible
-              ? IgnorePointer(ignoring: false, child: child)
-              : const SizedBox(width: double.infinity, height: 0),
+      child: SizeTransition(
+        sizeFactor: _curved,
+        axisAlignment: -1.0,
+        child: FadeTransition(
+          opacity: _curved,
+          child: ExcludeFocus(
+            excluding: !widget.visible,
+            child: IgnorePointer(
+              ignoring: !widget.visible,
+              child: TickerMode(
+                enabled: active,
+                child: widget.child,
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -163,6 +219,8 @@ class AppConfirmationBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final reduced = MediaQuery.disableAnimationsOf(context);
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -174,8 +232,8 @@ class AppConfirmationBanner extends StatelessWidget {
       child: Row(
         children: [
           TweenAnimationBuilder<double>(
-            tween: Tween(begin: 0.72, end: 1.0),
-            duration: AppMotion.normal,
+            tween: Tween(begin: reduced ? 1.0 : 0.92, end: 1.0),
+            duration: reduced ? Duration.zero : AppMotion.normal,
             curve: AppMotion.curve,
             builder: (context, value, child) {
               return Transform.scale(scale: value, child: child);
@@ -215,7 +273,7 @@ class AppConfirmationBanner extends StatelessWidget {
   }
 }
 
-/// Subtle one-shot fade + 8px rise entrance for page content.
+/// Subtle one-shot fade + rise entrance for pushed/onboarding content.
 class AppEntrance extends StatefulWidget {
   const AppEntrance({
     super.key,

@@ -29,8 +29,26 @@ class _NfcActionDialogState extends State<NfcActionDialog>
     _pulseController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1400),
-    )..repeat();
+    );
     _startNfc();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncPulseAnimation();
+  }
+
+  void _syncPulseAnimation() {
+    if (!mounted) return;
+    final shouldAnimate = _status == _NfcStatus.detecting &&
+        !MediaQuery.disableAnimationsOf(context);
+    if (shouldAnimate) {
+      if (!_pulseController.isAnimating) _pulseController.repeat();
+    } else {
+      _pulseController.stop();
+      _pulseController.value = 0;
+    }
   }
 
   @override
@@ -49,6 +67,7 @@ class _NfcActionDialogState extends State<NfcActionDialog>
         _status = _NfcStatus.unavailable;
         _message = 'NFC not available on this device.';
       });
+      _syncPulseAnimation();
       return;
     }
 
@@ -58,6 +77,7 @@ class _NfcActionDialogState extends State<NfcActionDialog>
       _message =
           'Hold an NFC tag near your phone to program it with the app shortcut.';
     });
+    _syncPulseAnimation();
 
     _timeout?.cancel();
     _timeout = Timer(const Duration(seconds: 8), () async {
@@ -68,6 +88,7 @@ class _NfcActionDialogState extends State<NfcActionDialog>
         _status = _NfcStatus.notDetected;
         _message = 'Not detected';
       });
+      _syncPulseAnimation();
     });
 
     NfcManager.instance.startSession(
@@ -89,6 +110,7 @@ class _NfcActionDialogState extends State<NfcActionDialog>
             _message =
                 'NFC tag programmed. You can now tap it from Home/Lock screen to open logging.';
           });
+          _syncPulseAnimation();
         } catch (e) {
           await NfcManager.instance.stopSession(errorMessage: e.toString());
           if (!mounted) return;
@@ -96,6 +118,7 @@ class _NfcActionDialogState extends State<NfcActionDialog>
             _status = _NfcStatus.error;
             _message = 'Error: $e';
           });
+          _syncPulseAnimation();
         }
       },
     );
@@ -136,6 +159,8 @@ class _NfcActionDialogState extends State<NfcActionDialog>
             NfcPulse(
               controller: _pulseController,
               color: isError ? scheme.error : scheme.primary,
+              animate: _status == _NfcStatus.detecting &&
+                  !MediaQuery.disableAnimationsOf(context),
             ),
             const SizedBox(height: 12),
             Text(

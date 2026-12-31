@@ -59,11 +59,10 @@ Access semantic tokens via `Theme.of(context).colorScheme` extensions in `lib/co
 
 ## 4. Motion (`lib/core/theme/app_motion.dart`)
 
-- Single easing curve: `AppMotion.curve = Cubic(0.22, 1.0, 0.36, 1.0)` (no bounce/overshoot).
-- Exit curve: `AppMotion.exitCurve = Cubic(0.4, 0.0, 1.0, 1.0)`.
-- Durations: `fast` 150ms, `normal` 220ms, `medium` 340ms, `slow` 450ms, `confirmHold` 850ms.
+- Strong ease-out curve for entrances and exits: `AppMotion.curve = AppMotion.exitCurve = Cubic(0.23, 1.0, 0.32, 1.0)` (zero `ease-in`, zero bounce/overshoot).
+- Durations: `fast` 150ms, `exit` 200ms, `normal` 220ms, `medium` 250ms, `slow` 300ms, `confirmHold` 850ms.
 - Reusable widgets (`lib/core/widgets/app_animated.dart`): `AppStateSwitcher`, `AppCollapsible`, `AppPressScale`, `AppConfirmationBanner`, `AppEntrance`.
-- Always honor `MediaQuery.disableAnimationsOf(context)`.
+- Always honor `MediaQuery.disableAnimationsOf(context)` (keep opacity/color feedback, drop movement/scale/rotation).
 
 ---
 

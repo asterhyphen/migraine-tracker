@@ -386,48 +386,12 @@ class _MigrainePageTransitionsBuilder extends PageTransitionsBuilder {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
-    if (route.fullscreenDialog || MediaQuery.disableAnimationsOf(context)) {
-      return child;
-    }
-
-    final incomingAnimation = CurvedAnimation(
-      parent: animation,
-      curve: AppMotion.curve,
-      reverseCurve: AppMotion.exitCurve,
-    );
-    final outgoingAnimation = CurvedAnimation(
-      parent: secondaryAnimation,
-      curve: AppMotion.curve,
-      reverseCurve: AppMotion.curve,
-    );
-
-    final incomingOffset = Tween<Offset>(
-      begin: const Offset(0.06, 0),
-      end: Offset.zero,
-    ).animate(incomingAnimation);
-    final outgoingOffset = Tween<Offset>(
-      begin: Offset.zero,
-      end: const Offset(-0.025, 0),
-    ).animate(outgoingAnimation);
-    final fade = Tween<double>(begin: 0.0, end: 1.0).animate(incomingAnimation);
-    final scale = Tween<double>(
-      begin: 0.99,
-      end: 1.0,
-    ).animate(incomingAnimation);
-
-    return SlideTransition(
-      position: outgoingOffset,
-      child: SlideTransition(
-        position: incomingOffset,
-        child: FadeTransition(
-          opacity: fade,
-          child: ScaleTransition(
-            scale: scale,
-            alignment: Alignment.centerRight,
-            child: child,
-          ),
-        ),
-      ),
+    return AppMotion.buildRouteTransition(
+      context,
+      animation,
+      secondaryAnimation,
+      child,
+      fullscreenDialog: route.fullscreenDialog,
     );
   }
 }

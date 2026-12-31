@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:migraine_tracker/core/theme/app_motion.dart';
@@ -343,15 +344,17 @@ class EmptyStateCard extends StatelessWidget {
   }
 }
 
-/// Interactive next-day follow-up card that transitions smoothly through an
-/// inline confirmation banner before collapsing cleanly.
+/// Interactive next-day follow-up card that persists immediately on tap, then
+/// plays an inline confirmation banner and smoothly collapses.
 class FollowUpCard extends StatefulWidget {
   const FollowUpCard({
     super.key,
     required this.onSelectOutcome,
+    this.onDismissComplete,
   });
 
   final Future<void> Function(MigraineOutcome outcome) onSelectOutcome;
+  final VoidCallback? onDismissComplete;
 
   @override
   State<FollowUpCard> createState() => _FollowUpCardState();
@@ -361,6 +364,15 @@ class _FollowUpCardState extends State<FollowUpCard> {
   MigraineOutcome? _selected;
   bool _submitting = false;
   bool _visible = true;
+  Timer? _holdTimer;
+  Timer? _collapseTimer;
+
+  @override
+  void dispose() {
+    _holdTimer?.cancel();
+    _collapseTimer?.cancel();
+    super.dispose();
+  }
 
   Future<void> _handleTap(MigraineOutcome outcome) async {
     if (_submitting) return;
@@ -369,12 +381,17 @@ class _FollowUpCardState extends State<FollowUpCard> {
       _submitting = true;
       _selected = outcome;
     });
-    await Future<void>.delayed(AppMotion.confirmHold);
-    if (!mounted) return;
-    setState(() => _visible = false);
-    await Future<void>.delayed(AppMotion.medium);
-    if (!mounted) return;
+    // Persist immediately so navigating away mid-animation never drops the save.
     await widget.onSelectOutcome(outcome);
+    if (!mounted) return;
+    _holdTimer = Timer(AppMotion.confirmHold, () {
+      if (!mounted) return;
+      setState(() => _visible = false);
+      _collapseTimer = Timer(AppMotion.exit, () {
+        if (!mounted) return;
+        widget.onDismissComplete?.call();
+      });
+    });
   }
 
   @override

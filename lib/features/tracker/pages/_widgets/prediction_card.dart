@@ -171,10 +171,14 @@ class _PredictionCardState extends ConsumerState<PredictionCard> {
                 children: [
                   TweenAnimationBuilder<double>(
                     tween: Tween(
-                      begin: 0,
+                      begin: MediaQuery.disableAnimationsOf(context)
+                          ? prediction.scorePercent.toDouble()
+                          : 0,
                       end: prediction.scorePercent.toDouble(),
                     ),
-                    duration: AppMotion.slow,
+                    duration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : AppMotion.medium,
                     curve: AppMotion.curve,
                     builder: (context, value, _) {
                       return Text(
@@ -478,7 +482,9 @@ class _PredictionCardState extends ConsumerState<PredictionCard> {
                         const SizedBox(width: 2),
                         AnimatedRotation(
                           turns: _expanded ? 0.5 : 0.0,
-                          duration: AppMotion.normal,
+                          duration: MediaQuery.disableAnimationsOf(context)
+                              ? Duration.zero
+                              : AppMotion.normal,
                           curve: AppMotion.curve,
                           child: Icon(
                             Icons.keyboard_arrow_down_rounded,
@@ -528,6 +534,7 @@ class _RiskSpectrumBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final reduced = MediaQuery.disableAnimationsOf(context);
     final clamped = probability.clamp(0.0, 1.0);
 
     return Column(
@@ -535,45 +542,48 @@ class _RiskSpectrumBar extends StatelessWidget {
         LayoutBuilder(
           builder: (context, constraints) {
             final width = constraints.maxWidth;
-            return Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Container(
-                  height: 6,
-                  decoration: BoxDecoration(
+            return ClipRRect(
+              borderRadius: BorderRadius.circular(3),
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Container(
+                    height: 6,
                     color: scheme.faintTrack,
-                    borderRadius: BorderRadius.circular(3),
                   ),
-                ),
-                TweenAnimationBuilder<double>(
-                  tween: Tween(begin: 0, end: clamped),
-                  duration: AppMotion.slow,
-                  curve: AppMotion.curve,
-                  builder: (context, value, _) {
-                    return Container(
+                  TweenAnimationBuilder<double>(
+                    tween: Tween(begin: reduced ? clamped : 0.0, end: clamped),
+                    duration: reduced ? Duration.zero : AppMotion.medium,
+                    curve: AppMotion.curve,
+                    builder: (context, value, child) {
+                      return Transform.scale(
+                        alignment: Alignment.centerLeft,
+                        scaleX: value.clamp(0.02, 1.0),
+                        scaleY: 1.0,
+                        child: child,
+                      );
+                    },
+                    child: Container(
                       height: 6,
-                      width: (width * value).clamp(6.0, width),
-                      decoration: BoxDecoration(
-                        color: color,
-                        borderRadius: BorderRadius.circular(3),
-                      ),
-                    );
-                  },
-                ),
-                // Quiet threshold markers at 35% and 60%
-                Positioned(
-                  left: width * 0.35,
-                  top: 0,
-                  bottom: 0,
-                  child: Container(width: 1.5, color: scheme.surface),
-                ),
-                Positioned(
-                  left: width * 0.60,
-                  top: 0,
-                  bottom: 0,
-                  child: Container(width: 1.5, color: scheme.surface),
-                ),
-              ],
+                      width: width,
+                      color: color,
+                    ),
+                  ),
+                  // Quiet threshold markers at 35% and 60%
+                  Positioned(
+                    left: width * 0.35,
+                    top: 0,
+                    bottom: 0,
+                    child: Container(width: 1.5, color: scheme.surface),
+                  ),
+                  Positioned(
+                    left: width * 0.60,
+                    top: 0,
+                    bottom: 0,
+                    child: Container(width: 1.5, color: scheme.surface),
+                  ),
+                ],
+              ),
             );
           },
         ),

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -30,6 +31,13 @@ class ViewMigrainePage extends ConsumerStatefulWidget {
 class _ViewMigrainePageState extends ConsumerState<ViewMigrainePage> {
   MigraineOutcome? _recentlyUpdatedOutcome;
   bool _savingOutcome = false;
+  Timer? _bannerTimer;
+
+  @override
+  void dispose() {
+    _bannerTimer?.cancel();
+    super.dispose();
+  }
 
   Future<void> _deleteEntry(MigraineEntry current) async {
     final confirmed = await showDialog<bool>(
@@ -87,11 +95,11 @@ class _ViewMigrainePageState extends ConsumerState<ViewMigrainePage> {
       title: 'Outcome updated',
       message: 'Marked as ${outcome.label.toLowerCase()}.',
     );
-    await Future<void>.delayed(AppMotion.confirmHold);
-    if (!mounted) return;
-    if (_recentlyUpdatedOutcome == outcome) {
+    _bannerTimer?.cancel();
+    _bannerTimer = Timer(AppMotion.confirmHold, () {
+      if (!mounted) return;
       setState(() => _recentlyUpdatedOutcome = null);
-    }
+    });
   }
 
   Color _outcomeColor(ColorScheme scheme, MigraineOutcome outcome) {
