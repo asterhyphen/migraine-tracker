@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:migraine_tracker/core/utils/date_utils.dart';
+import 'package:migraine_tracker/core/widgets/app_animated.dart';
+import 'package:migraine_tracker/core/widgets/app_snackbar.dart';
+import 'package:migraine_tracker/core/widgets/app_surface.dart';
 import 'package:migraine_tracker/features/settings/providers/settings_provider.dart';
 import 'package:migraine_tracker/features/tracker/models/migraine_entry.dart';
 import 'package:migraine_tracker/features/tracker/pages/_utils/stats_utils.dart'
@@ -9,7 +13,6 @@ import 'package:migraine_tracker/features/tracker/pages/_widgets/stats_widgets.d
     as stats_widgets;
 import 'package:migraine_tracker/features/tracker/pages/view_page.dart';
 import 'package:migraine_tracker/features/tracker/providers/entries_provider.dart';
-import 'package:migraine_tracker/core/utils/date_utils.dart';
 
 class StatsPage extends ConsumerStatefulWidget {
   const StatsPage({super.key});
@@ -57,6 +60,7 @@ class _StatsPageState extends ConsumerState<StatsPage> {
             return e.date.year == compareMonth.year &&
                 e.date.month == compareMonth.month;
           }).toList();
+
     final monthStats = stats_utils.buildWeeklyFrequency(filtered, selectedMonth);
     final avgStats = stats_utils.buildWeeklyAverages(filtered, selectedMonth);
     final causes = stats_utils.buildCauseStats(filtered);
@@ -67,6 +71,7 @@ class _StatsPageState extends ConsumerState<StatsPage> {
         .toList()
         .take(14)
         .toList();
+
     final highestMonthInfo = stats_utils.findHighestMigraineMonth(entries);
     final isSelectedHighestMonth = highestMonthInfo != null &&
         highestMonthInfo.migraineCount > 0 &&
@@ -76,15 +81,14 @@ class _StatsPageState extends ConsumerState<StatsPage> {
       filtered,
       allEntries: entries,
       onHighestPainDayTap: () {
-        if (filtered.isNotEmpty) {
-          final highestPainEntry = filtered.reduce((a, b) {
-            if (a.intensity == b.intensity) {
-              return a.date.isAfter(b.date) ? a : b;
-            }
-            return a.intensity > b.intensity ? a : b;
-          });
-          Navigator.of(context).push(viewMigraineRoute(entry: highestPainEntry));
-        }
+        if (filtered.isEmpty) return;
+        final highestPainEntry = filtered.reduce((a, b) {
+          if (a.intensity == b.intensity) {
+            return a.date.isAfter(b.date) ? a : b;
+          }
+          return a.intensity > b.intensity ? a : b;
+        });
+        Navigator.of(context).push(viewMigraineRoute(entry: highestPainEntry));
       },
       onHighestMonthTap: (month) {
         setState(() {
@@ -97,6 +101,7 @@ class _StatsPageState extends ConsumerState<StatsPage> {
         });
       },
     );
+
     final overallAvg = entries.isEmpty
         ? 0.0
         : entries.map((e) => e.intensity).reduce((a, b) => a + b) /
@@ -117,30 +122,27 @@ class _StatsPageState extends ConsumerState<StatsPage> {
       allEntries: entries,
       selectedMonth: selectedMonth,
     );
-    final appSettings = ref.watch(appSettingsProvider).value;
-    final isAdvancedStats = appSettings?.advancedStatsEnabled ?? false;
+
+    final isAdvancedStats =
+        ref.watch(appSettingsProvider).value?.advancedStatsEnabled ?? false;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text("Statistics"),
+        title: const Text('Statistics'),
         actions: [
-          IconButton(
-            tooltip: isAdvancedStats
-                ? "Disable Pro Analytics"
-                : "Enable Pro Analytics",
-            icon: Icon(
-              isAdvancedStats
-                  ? Icons.auto_graph_rounded
-                  : Icons.insights_outlined,
-              color: isAdvancedStats
-                  ? Theme.of(context).colorScheme.primary
-                  : null,
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: FilterChip(
+              label: const Text('Detailed'),
+              selected: isAdvancedStats,
+              showCheckmark: false,
+              visualDensity: VisualDensity.compact,
+              onSelected: (val) {
+                ref
+                    .read(appSettingsProvider.notifier)
+                    .setAdvancedStatsEnabled(val);
+              },
             ),
-            onPressed: () {
-              ref
-                  .read(appSettingsProvider.notifier)
-                  .setAdvancedStatsEnabled(!isAdvancedStats);
-            },
           ),
         ],
       ),
@@ -148,243 +150,154 @@ class _StatsPageState extends ConsumerState<StatsPage> {
         onRefresh: _loadStats,
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
           child: entries.isEmpty
               ? const stats_widgets.StatsEmptyState()
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    stats_widgets.MonthFilterCard(
-                      selectedMonth: selectedMonth,
-                      compareMonth: compareMonth,
-                      options: monthOptions,
-                      onSelectedChanged: (month) {
-                        setState(() {
-                          _selectedMonth = month;
-                          _compareMonth = stats_utils.validatedCompareMonth(
-                            options: monthOptions,
-                            selectedMonth: month,
-                            currentCompare: _compareMonth,
-                          );
-                        });
-                      },
-                      onCompareChanged: (month) {
-                        setState(() {
-                          _compareMonth = month;
-                        });
-                      },
-                    ),
-                    const SizedBox(height: 12),
-                    stats_widgets.DashboardHeader(
-                      totalEntries: filtered.length,
-                      monthLabel: stats_utils.monthLabelFull(selectedMonth),
-                      compareLabel: compareMonth == null
-                          ? null
-                          : stats_utils.monthLabelFull(compareMonth),
-                      isHighestMonth: isSelectedHighestMonth,
-                    ),
-                    const SizedBox(height: 12),
-                    stats_widgets.MonthlyProgressCard(
-                      comparison: progressComparison,
-                    ),
-                    const SizedBox(height: 16),
-                    // Pro Analytics Toggle Pill
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 8,
+              : AppEntrance(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      stats_widgets.StatsFilterBar(
+                        selectedMonth: selectedMonth,
+                        compareMonth: compareMonth,
+                        options: monthOptions,
+                        onSelectedChanged: (month) {
+                          setState(() {
+                            _selectedMonth = month;
+                            _compareMonth = stats_utils.validatedCompareMonth(
+                              options: monthOptions,
+                              selectedMonth: month,
+                              currentCompare: _compareMonth,
+                            );
+                          });
+                        },
+                        onCompareChanged: (month) {
+                          setState(() => _compareMonth = month);
+                        },
                       ),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: Theme.of(
-                            context,
-                          ).colorScheme.onSurface.withValues(alpha: 0.12),
-                        ),
-                        color: Theme.of(
-                          context,
-                        ).colorScheme.surface.withValues(alpha: 0.72),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            isAdvancedStats
-                                ? Icons.auto_graph_rounded
-                                : Icons.bar_chart_rounded,
-                            size: 20,
-                            color: Theme.of(context).colorScheme.primary,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              isAdvancedStats
-                                  ? "Pro Analytics View"
-                                  : "Standard Summary View",
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                          Switch.adaptive(
-                            value: isAdvancedStats,
-                            onChanged: (val) {
-                              ref
-                                  .read(appSettingsProvider.notifier)
-                                  .setAdvancedStatsEnabled(val);
-                            },
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-                    if (filtered.isEmpty) ...[
-                      stats_widgets.SelectedMonthEmptyState(
+                      const SizedBox(height: 16),
+                      stats_widgets.StatsHeroCard(
+                        totalEntries: filtered.length,
                         monthLabel: stats_utils.monthLabelFull(selectedMonth),
+                        compareLabel: compareMonth == null
+                            ? null
+                            : stats_utils.monthLabelFull(compareMonth),
+                        isHighestMonth: isSelectedHighestMonth,
+                        comparison: progressComparison,
                       ),
-                      const SizedBox(height: 20),
-                    ],
-                    const stats_widgets.SectionTitle(
-                      title: "Summary",
-                      subtitle: "High-level indicators for selected month",
-                    ),
-                    const SizedBox(height: 12),
-                    Wrap(
-                      spacing: 12,
-                      runSpacing: 12,
-                      children: summary.map((item) {
-                        return stats_widgets.InsightCard(
-                          title: item.title,
-                          value: item.value,
-                          subtitle: item.subtitle,
-                          onTap: item.onTap,
-                        );
-                      }).toList(),
-                    ),
-                    if (compareMonth != null) ...[
-                      const SizedBox(height: 20),
-                      const stats_widgets.SectionTitle(
-                        title: "Month Comparison",
-                        subtitle:
-                            "Quick differences between the selected and comparison months",
-                      ),
-                      const SizedBox(height: 12),
-                      Wrap(
-                        spacing: 12,
-                        runSpacing: 12,
-                        children: comparison.map((item) {
-                          return stats_widgets.ComparisonCard(item: item);
-                        }).toList(),
-                      ),
-                    ],
-                    const SizedBox(height: 20),
-                    stats_widgets.SectionTitle(
-                      title: "Monthly Calendar",
-                      subtitle:
-                          "Daily migraine log for ${stats_utils.monthLabelFull(selectedMonth)}",
-                    ),
-                    const SizedBox(height: 12),
-                    stats_widgets.AppleCalendarCard(
-                      month: selectedMonth,
-                      entries: filtered,
-                      onDayTap: (date, entry) {
-                        if (entry != null) {
-                          Navigator.of(
-                            context,
-                          ).push(viewMigraineRoute(entry: entry));
-                        } else {
-                          ScaffoldMessenger.of(context).hideCurrentSnackBar();
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                "No migraine logged on ${formatDdMmYyyy(date)}",
-                              ),
-                              duration: const Duration(seconds: 2),
-                            ),
-                          );
-                        }
-                      },
-                    ),
-                    const SizedBox(height: 20),
-                    const stats_widgets.SectionTitle(
-                      title: "Causes & Triggers Graph",
-                      subtitle:
-                          "Distribution and frequency of logged causes for this month",
-                    ),
-                    const SizedBox(height: 12),
-                    stats_widgets.CausesGraphCard(
-                      data: causes,
-                      totalEntries: filtered.length,
-                    ),
-                    const SizedBox(height: 20),
-                    const stats_widgets.SectionTitle(
-                      title: "Resolution & Persistence Graph",
-                      subtitle:
-                          "Outcome tracking for whether migraines resolved or persisted",
-                    ),
-                    const SizedBox(height: 12),
-                    stats_widgets.OutcomePersistenceGraphCard(
-                      metrics: outcomeMetrics,
-                    ),
-                    const SizedBox(height: 20),
-                    const stats_widgets.SectionTitle(
-                      title: "Trends & Intensity",
-                      subtitle:
-                          "Patterns across frequency, medication, and pain levels",
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: stats_widgets.ChartCard(
-                            title: "Weekly Frequency",
-                            child: stats_widgets.BarChart(data: monthStats),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: stats_widgets.ChartCard(
-                            title: "Weekly Avg. Intensity",
-                            child: stats_widgets.BarChart(data: avgStats),
-                          ),
+                      if (filtered.isEmpty) ...[
+                        const SizedBox(height: 12),
+                        stats_widgets.SelectedMonthEmptyState(
+                          monthLabel: stats_utils.monthLabelFull(selectedMonth),
                         ),
                       ],
-                    ),
-                    const SizedBox(height: 16),
-                    stats_widgets.ChartCard(
-                      title: "Painkiller Usage",
-                      child: stats_widgets.Gauge(value: painkillerPercent),
-                    ),
-                    const SizedBox(height: 16),
-                    stats_widgets.ChartCard(
-                      title: "Intensity Graph",
-                      child: Column(
+                      const SizedBox(height: 24),
+                      const AppSectionTitle(
+                        title: 'Summary',
+                        subtitle: 'Key figures for the selected month',
+                      ),
+                      const SizedBox(height: 12),
+                      stats_widgets.StatsSummaryGrid(items: summary),
+                      if (compareMonth != null) ...[
+                        const SizedBox(height: 24),
+                        AppSectionTitle(
+                          title: 'Comparison',
+                          subtitle:
+                              '${stats_utils.monthLabelFull(selectedMonth)} vs ${stats_utils.monthLabelFull(compareMonth)}',
+                        ),
+                        const SizedBox(height: 12),
+                        stats_widgets.StatsComparisonGrid(items: comparison),
+                      ],
+                      const SizedBox(height: 28),
+                      AppSectionTitle(
+                        title: 'Calendar',
+                        subtitle:
+                            'Tap any marked day to inspect the entry',
+                      ),
+                      const SizedBox(height: 12),
+                      stats_widgets.AppleCalendarCard(
+                        month: selectedMonth,
+                        entries: filtered,
+                        onDayTap: (date, entry) {
+                          if (entry != null) {
+                            Navigator.of(context).push(
+                              viewMigraineRoute(entry: entry),
+                            );
+                          } else {
+                            AppSnackBar.showInfo(
+                              context,
+                              title: formatDdMmYyyy(date),
+                              message: 'No migraine logged on this day.',
+                              duration: const Duration(seconds: 2),
+                            );
+                          }
+                        },
+                      ),
+                      const SizedBox(height: 28),
+                      const AppSectionTitle(
+                        title: 'Trends',
+                        subtitle: 'Intensity over time and weekly breakdown',
+                      ),
+                      const SizedBox(height: 12),
+                      stats_widgets.IntensityTrendChartCard(
+                        values: intensitySeries,
+                        selectedAvg: selectedAvg,
+                        overallAvg: overallAvg,
+                        monthLabel: stats_utils.monthLabelFull(selectedMonth),
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
                         children: [
                           Expanded(
-                            child: stats_widgets.LineChart(
-                              values: intensitySeries,
+                            child: stats_widgets.WeeklyBarChartCard(
+                              title: 'Weekly count',
+                              data: monthStats,
                             ),
                           ),
-                          const SizedBox(height: 8),
-                          Text(
-                            "Overall avg ${overallAvg.toStringAsFixed(1)} • ${stats_utils.monthLabel(selectedMonth)} avg ${selectedAvg.toStringAsFixed(1)}",
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.onSurface.withValues(alpha: 0.65),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: stats_widgets.WeeklyBarChartCard(
+                              title: 'Weekly intensity',
+                              data: avgStats,
+                              decimals: 1,
+                              maxOverride: 10.0,
                             ),
                           ),
                         ],
                       ),
-                    ),
-                    if (isAdvancedStats)
-                      stats_widgets.AdvancedStatsSection(
-                        entries: filtered,
-                        allEntries: entries,
-                        selectedMonth: selectedMonth,
+                      const SizedBox(height: 12),
+                      stats_widgets.PainkillerGaugeCard(
+                        value: painkillerPercent,
                       ),
-                  ],
+                      const SizedBox(height: 28),
+                      const AppSectionTitle(
+                        title: 'Triggers',
+                        subtitle: 'Frequency of logged causes this month',
+                      ),
+                      const SizedBox(height: 12),
+                      stats_widgets.CausesGraphCard(
+                        data: causes,
+                        totalEntries: filtered.length,
+                      ),
+                      const SizedBox(height: 28),
+                      const AppSectionTitle(
+                        title: 'Persistence',
+                        subtitle: 'Whether attacks resolved or persisted',
+                      ),
+                      const SizedBox(height: 12),
+                      stats_widgets.OutcomePersistenceGraphCard(
+                        metrics: outcomeMetrics,
+                      ),
+                      AppCollapsible(
+                        visible: isAdvancedStats,
+                        child: stats_widgets.AdvancedStatsSection(
+                          entries: filtered,
+                          allEntries: entries,
+                          selectedMonth: selectedMonth,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
         ),
       ),
