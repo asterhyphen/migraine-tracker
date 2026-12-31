@@ -103,7 +103,15 @@ Build a release APK for every release milestone:
 ```bash
 flutter build apk --release
 ```
-Output: `build/app/outputs/flutter-apk/app-release.apk` (copy/archive as `migraine-tracker-vX.Y.Z.apk` when attaching to releases and record its SHA-256 checksum via `shasum -a 256`).
+Output: `build/app/outputs/flutter-apk/app-release.apk`.
+
+**Archive every generated production APK** into the root `production apks/` folder as `production apks/migraine-tracker-vX.Y.Z.apk` and record its SHA-256 checksum (`shasum -a 256`):
+```bash
+mkdir -p "production apks"
+cp build/app/outputs/flutter-apk/app-release.apk "production apks/migraine-tracker-vX.Y.Z.apk"
+shasum -a 256 "production apks/migraine-tracker-vX.Y.Z.apk"
+```
+APK binaries inside `production apks/` are gitignored (`production apks/*.apk`) to keep repository history lightweight; attach the archived file directly when creating a GitHub Release.
 
 > Note: Check `android/app/build.gradle.kts` signing configuration before public store distribution (if using the default debug signing config, note it clearly in release documentation).
 
@@ -118,9 +126,9 @@ Output: `build/app/outputs/flutter-apk/app-release.apk` (copy/archive as `migrai
    - Categorized list of changes (Features, Fixes, Refactors, Documentation)
    - Upgrade & installation notes
    - APK filename, size, and SHA-256 checksum
-3. **Create a GitHub Release ONLY when explicitly requested by the user**, attaching the production APK and full changelog:
+3. **Create a GitHub Release ONLY when explicitly requested by the user**, attaching the production APK from `production apks/` and full changelog:
    ```bash
-   gh release create vX.Y.Z build/app/outputs/flutter-apk/migraine-tracker-vX.Y.Z.apk \
+   gh release create vX.Y.Z "production apks/migraine-tracker-vX.Y.Z.apk" \
      --title "Migraine Tracker vX.Y.Z" \
      --notes-file docs/releases/vX.Y.Z.md
    ```
