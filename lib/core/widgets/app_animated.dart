@@ -135,7 +135,7 @@ class _AppCollapsibleState extends State<AppCollapsible>
     return ClipRect(
       child: SizeTransition(
         sizeFactor: _curved,
-        axisAlignment: -1.0,
+        alignment: Alignment.topCenter,
         child: FadeTransition(
           opacity: _curved,
           child: ExcludeFocus(
