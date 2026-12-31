@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:migraine_tracker/core/theme/app_motion.dart';
+import 'package:migraine_tracker/core/theme/app_theme.dart';
 
 enum AppSnackBarTone { success, error, info }
 
@@ -99,36 +101,16 @@ class _SnackBarCardState extends State<_SnackBarCard>
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 520),
+      duration: AppMotion.medium,
     )..forward();
+    final curved = CurvedAnimation(parent: _controller, curve: AppMotion.curve);
     _fade = CurvedAnimation(
       parent: _controller,
-      curve: const Interval(0.0, 0.72, curve: Curves.easeOutCubic),
+      curve: const Interval(0.0, 0.75, curve: AppMotion.curve),
     );
-    _lift = Tween<double>(
-      begin: 18,
-      end: 0,
-    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic));
-    _scale = Tween<double>(
-      begin: 0.96,
-      end: 1,
-    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutBack));
-    _iconScale = TweenSequence<double>([
-      TweenSequenceItem(
-        tween: Tween<double>(
-          begin: 0.82,
-          end: 1.08,
-        ).chain(CurveTween(curve: Curves.easeOutCubic)),
-        weight: 55,
-      ),
-      TweenSequenceItem(
-        tween: Tween<double>(
-          begin: 1.08,
-          end: 1,
-        ).chain(CurveTween(curve: Curves.easeOutBack)),
-        weight: 45,
-      ),
-    ]).animate(_controller);
+    _lift = Tween<double>(begin: 12, end: 0).animate(curved);
+    _scale = Tween<double>(begin: 0.975, end: 1.0).animate(curved);
+    _iconScale = Tween<double>(begin: 0.88, end: 1.0).animate(curved);
   }
 
   @override
@@ -143,19 +125,16 @@ class _SnackBarCardState extends State<_SnackBarCard>
     final scheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
     final accent = switch (widget.tone) {
-      AppSnackBarTone.success => scheme.primary,
-      AppSnackBarTone.error => scheme.error,
+      AppSnackBarTone.success => scheme.positive,
+      AppSnackBarTone.error => scheme.severe,
       AppSnackBarTone.info => scheme.tertiary,
     };
     final icon = switch (widget.tone) {
       AppSnackBarTone.success => Icons.check_circle_rounded,
-      AppSnackBarTone.error => Icons.error_rounded,
-      AppSnackBarTone.info => Icons.notifications_active_rounded,
+      AppSnackBarTone.error => Icons.error_outline_rounded,
+      AppSnackBarTone.info => Icons.info_outline_rounded,
     };
-    final cardColor = Color.alphaBlend(
-      accent.withValues(alpha: isDark ? 0.18 : 0.10),
-      scheme.surface,
-    );
+    final cardColor = isDark ? scheme.raisedSurface : scheme.surface;
 
     return AnimatedBuilder(
       animation: _controller,
@@ -175,35 +154,37 @@ class _SnackBarCardState extends State<_SnackBarCard>
       child: Container(
         decoration: BoxDecoration(
           color: cardColor,
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: accent.withValues(alpha: isDark ? 0.40 : 0.24),
+            color: accent.withValues(alpha: isDark ? 0.30 : 0.24),
           ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: isDark ? 0.22 : 0.08),
-              blurRadius: 24,
-              offset: const Offset(0, 10),
-            ),
-          ],
+          boxShadow: isDark
+              ? null
+              : [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.06),
+                    blurRadius: 16,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
         ),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           child: Row(
             children: [
               Transform.scale(
                 scale: _iconScale.value,
                 child: Container(
-                  width: 42,
-                  height: 42,
+                  width: 34,
+                  height: 34,
                   decoration: BoxDecoration(
-                    color: accent.withValues(alpha: isDark ? 0.22 : 0.14),
-                    borderRadius: BorderRadius.circular(14),
+                    color: accent.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(10),
                   ),
-                  child: Icon(icon, color: accent),
+                  child: Icon(icon, size: 18, color: accent),
                 ),
               ),
-              const SizedBox(width: 14),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -212,7 +193,7 @@ class _SnackBarCardState extends State<_SnackBarCard>
                     Text(
                       widget.title,
                       style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w600,
                         color: scheme.onSurface,
                       ),
                     ),
@@ -220,8 +201,9 @@ class _SnackBarCardState extends State<_SnackBarCard>
                     Text(
                       widget.message,
                       style: theme.textTheme.bodyMedium?.copyWith(
-                        color: scheme.onSurface.withValues(alpha: 0.82),
-                        height: 1.25,
+                        color: scheme.secondaryText,
+                        fontSize: 12,
+                        height: 1.3,
                       ),
                     ),
                   ],
