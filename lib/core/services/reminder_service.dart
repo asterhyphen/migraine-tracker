@@ -59,18 +59,7 @@ void notificationTapBackground(NotificationResponse response) async {
     final outcome = response.actionId == ReminderService.followUpActionResolved
         ? MigraineOutcome.resolved
         : MigraineOutcome.persisted;
-    final yesterday = DateTime.now().subtract(const Duration(days: 1));
-    final existing = await MigraineDb.instance.getEntryForDate(yesterday);
-    if (existing != null && existing.hadMigraine) {
-      await MigraineDb.instance.updateEntry(existing.copyWith(outcome: outcome));
-    } else {
-      final migraines = await MigraineDb.instance.getMigraineEntriesOnly();
-      if (migraines.isNotEmpty && migraines.first.outcome == MigraineOutcome.unknown) {
-        await MigraineDb.instance.updateEntry(
-          migraines.first.copyWith(outcome: outcome),
-        );
-      }
-    }
+    await ReminderService.applyFollowUpOutcome(outcome);
     final prefsRepo = const SharedPrefsSettingsRepository();
     final settings = await prefsRepo.load();
     final allEntries = await MigraineDb.instance.getAllEntries();
@@ -94,7 +83,7 @@ class ReminderService {
   static const followUpActionResolved = 'follow_up_resolved';
   static const followUpActionPersisted = 'follow_up_persisted';
 
-  // Visual labels with standardized color indicators for notifications
+  // Standardized green/red indicator labels across survey & follow-up actions.
   static const surveyLabelYes = '🔴 Yes, had migraine';
   static const surveyLabelNo = '🟢 No, pain-free';
   static const followUpLabelResolved = '🟢 Got Better';
@@ -115,6 +104,42 @@ class ReminderService {
 
   bool _initialized = false;
   bool _handledLaunchNotification = false;
+
+  /// Pure helper for checking whether today's non-medication reminders should
+  /// be suppressed because an entry or migraine is already logged today.
+  static bool shouldSuppressTodayNotifications({
+    required List<MigraineEntry> entries,
+    bool? hasLoggedToday,
+    DateTime? now,
+  }) {
+    if (hasLoggedToday == true) return true;
+    final ref = now ?? DateTime.now();
+    return entries.any(
+      (entry) =>
+          entry.date.year == ref.year &&
+          entry.date.month == ref.month &&
+          entry.date.day == ref.day,
+    );
+  }
+
+  /// Updates yesterday's migraine entry (or latest unknown migraine) outcome.
+  static Future<void> applyFollowUpOutcome(MigraineOutcome outcome) async {
+    final yesterday = DateTime.now().subtract(const Duration(days: 1));
+    final existing = await MigraineDb.instance.getEntryForDate(yesterday);
+    if (existing != null && existing.hadMigraine) {
+      await MigraineDb.instance.updateEntry(
+        existing.copyWith(outcome: outcome),
+      );
+      return;
+    }
+    final migraines = await MigraineDb.instance.getMigraineEntriesOnly();
+    if (migraines.isNotEmpty &&
+        migraines.first.outcome == MigraineOutcome.unknown) {
+      await MigraineDb.instance.updateEntry(
+        migraines.first.copyWith(outcome: outcome),
+      );
+    }
+  }
 
   Future<void> initialize({
     void Function()? onLogRequested,
@@ -147,10 +172,7 @@ class ReminderService {
                 DarwinNotificationActionOption.destructive,
               },
             ),
-            DarwinNotificationAction.plain(
-              surveyActionNo,
-              surveyLabelNo,
-            ),
+            DarwinNotificationAction.plain(surveyActionNo, surveyLabelNo),
           ],
         ),
         DarwinNotificationCategory(
@@ -163,9 +185,7 @@ class ReminderService {
             DarwinNotificationAction.plain(
               followUpActionPersisted,
               followUpLabelPersisted,
-              options: {
-                DarwinNotificationActionOption.destructive,
-              },
+              options: {DarwinNotificationActionOption.destructive},
             ),
           ],
         ),
@@ -180,41 +200,12 @@ class ReminderService {
     await _notifications.initialize(
       settings: initializationSettings,
       onDidReceiveNotificationResponse: (response) async {
-        if (response.id != null) {
-          await _notifications.cancel(id: response.id!);
-        }
-        await _notifications.cancel(id: _dailySurveyId);
-        await _notifications.cancel(id: _followUpReminderId);
-
-        if (response.actionId == surveyActionYes) {
-          onSurveyResponse?.call(true);
-        } else if (response.actionId == surveyActionNo) {
-          onSurveyResponse?.call(false);
-        } else if (response.actionId == followUpActionResolved ||
-            response.actionId == followUpActionPersisted) {
-          final outcome = response.actionId == followUpActionResolved
-              ? MigraineOutcome.resolved
-              : MigraineOutcome.persisted;
-          final yesterday = DateTime.now().subtract(const Duration(days: 1));
-          final existing = await MigraineDb.instance.getEntryForDate(yesterday);
-          if (existing != null && existing.hadMigraine) {
-            await MigraineDb.instance.updateEntry(
-              existing.copyWith(outcome: outcome),
-            );
-          } else {
-            final migraines = await MigraineDb.instance.getMigraineEntriesOnly();
-            if (migraines.isNotEmpty && migraines.first.outcome == MigraineOutcome.unknown) {
-              await MigraineDb.instance.updateEntry(
-                migraines.first.copyWith(outcome: outcome),
-              );
-            }
-          }
-          onFollowUpResponse?.call(outcome);
-        } else if (response.payload == surveyPayload ||
-            response.payload == logPayload ||
-            response.payload == followUpPayload) {
-          onLogRequested?.call();
-        }
+        await _handleNotificationResponse(
+          response,
+          onLogRequested: onLogRequested,
+          onSurveyResponse: onSurveyResponse,
+          onFollowUpResponse: onFollowUpResponse,
+        );
       },
       onDidReceiveBackgroundNotificationResponse: notificationTapBackground,
     );
@@ -227,41 +218,42 @@ class ReminderService {
         launchDetails?.didNotificationLaunchApp == true &&
         response != null) {
       _handledLaunchNotification = true;
-      if (response.id != null) {
-        await _notifications.cancel(id: response.id!);
-      }
-      await _notifications.cancel(id: _dailySurveyId);
-      await _notifications.cancel(id: _followUpReminderId);
+      await _handleNotificationResponse(
+        response,
+        onLogRequested: onLogRequested,
+        onSurveyResponse: onSurveyResponse,
+        onFollowUpResponse: onFollowUpResponse,
+      );
+    }
+  }
 
-      if (response.actionId == surveyActionYes) {
-        onSurveyResponse?.call(true);
-      } else if (response.actionId == surveyActionNo) {
-        onSurveyResponse?.call(false);
-      } else if (response.actionId == followUpActionResolved ||
-          response.actionId == followUpActionPersisted) {
-        final outcome = response.actionId == followUpActionResolved
-            ? MigraineOutcome.resolved
-            : MigraineOutcome.persisted;
-        final yesterday = DateTime.now().subtract(const Duration(days: 1));
-        final existing = await MigraineDb.instance.getEntryForDate(yesterday);
-        if (existing != null && existing.hadMigraine) {
-          await MigraineDb.instance.updateEntry(
-            existing.copyWith(outcome: outcome),
-          );
-        } else {
-          final migraines = await MigraineDb.instance.getMigraineEntriesOnly();
-          if (migraines.isNotEmpty && migraines.first.outcome == MigraineOutcome.unknown) {
-            await MigraineDb.instance.updateEntry(
-              migraines.first.copyWith(outcome: outcome),
-            );
-          }
-        }
-        onFollowUpResponse?.call(outcome);
-      } else if (response.payload == surveyPayload ||
-          response.payload == logPayload ||
-          response.payload == followUpPayload) {
-        onLogRequested?.call();
-      }
+  Future<void> _handleNotificationResponse(
+    NotificationResponse response, {
+    void Function()? onLogRequested,
+    void Function(bool hadMigraine)? onSurveyResponse,
+    void Function(MigraineOutcome outcome)? onFollowUpResponse,
+  }) async {
+    if (response.id != null) {
+      await _notifications.cancel(id: response.id!);
+    }
+    await _notifications.cancel(id: _dailySurveyId);
+    await _notifications.cancel(id: _followUpReminderId);
+
+    if (response.actionId == surveyActionYes) {
+      onSurveyResponse?.call(true);
+    } else if (response.actionId == surveyActionNo) {
+      onSurveyResponse?.call(false);
+    } else if (response.actionId == followUpActionResolved ||
+        response.actionId == followUpActionPersisted) {
+      final outcome = response.actionId == followUpActionResolved
+          ? MigraineOutcome.resolved
+          : MigraineOutcome.persisted;
+      await applyFollowUpOutcome(outcome);
+      onFollowUpResponse?.call(outcome);
+    } else if (response.payload == surveyPayload ||
+        response.payload == logPayload ||
+        response.payload == followUpPayload) {
+      onLogRequested?.call();
     }
   }
 
@@ -308,43 +300,35 @@ class ReminderService {
     await _notifications.cancel(id: _followUpReminderId);
     await _cancelMedicationReminders();
 
-    final isLoggedToday = hasLoggedToday ?? _hasLoggedToday(entries);
+    final suppressToday = shouldSuppressTodayNotifications(
+      entries: entries,
+      hasLoggedToday: hasLoggedToday,
+    );
 
+    // If an entry or migraine is logged today, always defer daily reminders and
+    // surveys until tomorrow. Medication reminders stay active intentionally.
     if (settings.dailyReminderEnabled) {
-      if (settings.forceDailyReminder) {
-        await _scheduleDaily(settings, forceTomorrow: false);
-      } else if (!isLoggedToday) {
-        await _scheduleDaily(settings, forceTomorrow: false);
-      } else {
-        await _scheduleDaily(settings, forceTomorrow: true);
-      }
+      await _scheduleDaily(settings, forceTomorrow: suppressToday);
     }
 
     if (settings.dailySurveyEnabled) {
-      if (!isLoggedToday) {
-        await _scheduleDailySurvey(settings, forceTomorrow: false);
-      } else {
-        // If already logged/checked in today, do not ask again today.
-        // Schedule the recurring survey starting tomorrow.
-        await _scheduleDailySurvey(settings, forceTomorrow: true);
-      }
+      await _scheduleDailySurvey(settings, forceTomorrow: suppressToday);
     }
 
     if (settings.staleReminderEnabled) {
-      await _scheduleStaleReminder(settings, entries);
+      await _scheduleStaleReminder(
+        settings,
+        entries,
+        suppressToday: suppressToday,
+      );
     }
 
-    await _scheduleFollowUpReminder(settings, entries);
+    await _scheduleFollowUpReminder(
+      settings,
+      entries,
+      suppressToday: suppressToday,
+    );
     await _scheduleMedicationReminders(settings.medicationReminders);
-  }
-
-  bool _hasLoggedToday(List<MigraineEntry> entries) {
-    final now = DateTime.now();
-    return entries.any((entry) {
-      return entry.date.year == now.year &&
-          entry.date.month == now.month &&
-          entry.date.day == now.day;
-    });
   }
 
   Future<void> cancelAllReminders() async {
@@ -391,7 +375,7 @@ class ReminderService {
   }) async {
     await _notifications.zonedSchedule(
       id: _dailySurveyId,
-      title: 'Daily Check-in',
+      title: 'Daily check-in',
       body: 'Did you have a migraine today?',
       scheduledDate: _nextTime(
         settings.dailySurveyHour,
@@ -407,10 +391,13 @@ class ReminderService {
 
   Future<void> _scheduleStaleReminder(
     AppSettings settings,
-    List<MigraineEntry> entries,
-  ) async {
-    final latest = entries.isEmpty ? null : entries.first.date;
-    final base = latest ?? DateTime.now();
+    List<MigraineEntry> entries, {
+    required bool suppressToday,
+  }) async {
+    final now = DateTime.now();
+    final sorted = [...entries]..sort((a, b) => b.date.compareTo(a.date));
+    final latest = sorted.isEmpty ? null : sorted.first.date;
+    final base = suppressToday ? now : (latest ?? now);
     final next = DateTime(
       base.year,
       base.month,
@@ -419,9 +406,13 @@ class ReminderService {
       settings.reminderMinute,
     );
     var scheduled = tz.TZDateTime.from(next, tz.local);
-    final now = tz.TZDateTime.now(tz.local);
-    if (!scheduled.isAfter(now)) {
-      scheduled = _nextTime(settings.reminderHour, settings.reminderMinute);
+    final nowTz = tz.TZDateTime.now(tz.local);
+    if (!scheduled.isAfter(nowTz)) {
+      scheduled = _nextTime(
+        settings.reminderHour,
+        settings.reminderMinute,
+        forceTomorrow: suppressToday,
+      );
     }
 
     await _notifications.zonedSchedule(
@@ -490,6 +481,7 @@ class ReminderService {
       importance: Importance.defaultImportance,
       priority: Priority.defaultPriority,
       category: AndroidNotificationCategory.reminder,
+      color: notificationColor,
       autoCancel: true,
     );
     const darwin = DarwinNotificationDetails();
@@ -543,6 +535,7 @@ class ReminderService {
       importance: Importance.defaultImportance,
       priority: Priority.defaultPriority,
       category: AndroidNotificationCategory.reminder,
+      color: notificationColor,
       autoCancel: true,
     );
     const darwin = DarwinNotificationDetails();
@@ -555,13 +548,13 @@ class ReminderService {
 
   Future<void> _scheduleFollowUpReminder(
     AppSettings settings,
-    List<MigraineEntry> entries,
-  ) async {
+    List<MigraineEntry> entries, {
+    required bool suppressToday,
+  }) async {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final yesterday = today.subtract(const Duration(days: 1));
 
-    // Look for the most recent migraine entry that is pending follow-up (outcome == unknown)
     MigraineEntry? targetEntry;
     DateTime? fireDate;
 
@@ -573,13 +566,12 @@ class ReminderService {
         entry.date.day,
       );
       if (entryDate == today && entry.outcome == MigraineOutcome.unknown) {
-        // Today has a migraine logged! Schedule follow-up for tomorrow morning.
         targetEntry = entry;
         fireDate = today.add(const Duration(days: 1));
         break;
-      } else if (entryDate == yesterday &&
+      } else if (!suppressToday &&
+          entryDate == yesterday &&
           entry.outcome == MigraineOutcome.unknown) {
-        // Yesterday had a migraine and outcome is still unknown! Schedule for today.
         targetEntry = entry;
         fireDate = today;
         break;
@@ -603,8 +595,7 @@ class ReminderService {
 
     final nowTz = tz.TZDateTime.now(tz.local);
     if (!scheduled.isAfter(nowTz)) {
-      if (fireDate == today) {
-        // If scheduled time today already passed, trigger within 10 seconds so the user gets asked today
+      if (fireDate == today && !suppressToday) {
         scheduled = nowTz.add(const Duration(seconds: 10));
       } else {
         return;
@@ -613,7 +604,7 @@ class ReminderService {
 
     await _notifications.zonedSchedule(
       id: _followUpReminderId,
-      title: 'Migraine Follow-up',
+      title: 'Migraine follow-up',
       body:
           "Did yesterday's migraine persist until the end of the day or did you get well eventually?",
       scheduledDate: scheduled,

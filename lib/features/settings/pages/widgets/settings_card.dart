@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
-
-import 'package:migraine_tracker/core/theme/app_theme.dart';
+import 'package:migraine_tracker/core/widgets/app_surface.dart';
 
 class SettingsCard extends StatelessWidget {
   const SettingsCard({super.key, required this.child});
@@ -9,14 +8,13 @@ class SettingsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      decoration: BoxDecoration(
+    return AppSurfaceCard(
+      padding: EdgeInsets.zero,
+      radius: 14,
+      child: ClipRRect(
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: scheme.faintTrack),
-        color: scheme.surface,
+        child: child,
       ),
-      child: child,
     );
   }
 }

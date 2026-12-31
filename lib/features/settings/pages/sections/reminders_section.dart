@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
-
+import 'package:migraine_tracker/core/theme/app_theme.dart';
 import 'package:migraine_tracker/features/settings/models/app_settings.dart';
 import '../widgets/settings_card.dart';
 import '../widgets/settings_row.dart';
 import '../widgets/medication_reminder_tile.dart';
 
 class RemindersSection extends StatelessWidget {
-  const RemindersSection({super.key, required this.dailyReminderEnabled,
+  const RemindersSection({
+    super.key,
+    required this.dailyReminderEnabled,
     required this.staleReminderEnabled,
     required this.reminderHour,
     required this.reminderMinute,
@@ -66,141 +68,183 @@ class RemindersSection extends StatelessWidget {
   final ValueChanged<bool> onToggleDailySurvey;
   final VoidCallback onPickSurveyTime;
 
-  String _shortReminderPreview(String value) {
-    const max = 52;
-    if (value.length <= max) {
-      return value;
-    }
+  String _shortPreview(String value) {
+    const max = 44;
+    if (value.length <= max) return value;
     return '${value.substring(0, max).trim()}...';
   }
 
   @override
   Widget build(BuildContext context) {
-    final reminderRows = <Widget>[];
+    final scheme = Theme.of(context).colorScheme;
+    final rows = <Widget>[];
 
-    void addReminderRow(Widget row) {
-      if (reminderRows.isNotEmpty) {
-        reminderRows.add(const Divider(height: 1));
+    void addRow(Widget row) {
+      if (rows.isNotEmpty) {
+        rows.add(Divider(height: 1, indent: 16, endIndent: 16, color: scheme.hairline));
       }
-      reminderRows.add(row);
+      rows.add(row);
     }
 
-    addReminderRow(
+    // Quiet policy banner: reminders pause automatically once logged today.
+    addRow(
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              Icons.notifications_paused_outlined,
+              size: 16,
+              color: scheme.mutedText,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Check-in and log reminders pause on days you have already logged. Medication reminders stay active.',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: scheme.mutedText,
+                  height: 1.35,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    // 1. Daily log reminder + time + message grouped together
+    addRow(
       SwitchListTile(
         value: dailyReminderEnabled,
         onChanged: onToggleDailyReminder,
-        title: const Text("Daily log reminder"),
-        subtitle: Text(
-          dailyReminderEnabled ? "At ${formatReminderTime(context)}" : "Off",
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+        secondary: Icon(
+          Icons.notifications_none_rounded,
+          size: 18,
+          color: scheme.mutedText,
         ),
-        secondary: const Icon(Icons.notifications_active_outlined),
+        title: const Text(
+          'Daily log reminder',
+          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+        ),
+        subtitle: Text(
+          dailyReminderEnabled
+              ? 'At ${formatReminderTime(context)}'
+              : 'Off',
+          style: TextStyle(fontSize: 12, color: scheme.mutedText),
+        ),
       ),
     );
-
     if (dailyReminderEnabled) {
-      addReminderRow(
+      addRow(
         SettingsRow(
-          icon: Icons.text_snippet_outlined,
-          title: "Daily reminder text",
-          value: _shortReminderPreview(dailyReminderMessage),
+          icon: Icons.schedule_outlined,
+          title: 'Daily reminder time',
+          value: formatReminderTime(context),
+          onTap: onPickReminderTime,
+        ),
+      );
+      addRow(
+        SettingsRow(
+          icon: Icons.edit_note_rounded,
+          title: 'Reminder message',
+          value: _shortPreview(dailyReminderMessage),
           onTap: onEditDailyMessage,
         ),
       );
-      addReminderRow(
-        SwitchListTile(
-          value: forceDailyReminder,
-          onChanged: onToggleForceDailyReminder,
-          title: const Text("Force daily reminder"),
-          subtitle: const Text(
-            "Send the daily reminder even if log has been recorded for the day",
-          ),
-          secondary: const Icon(Icons.push_pin_outlined),
-        ),
-      );
     }
 
-    addReminderRow(
-      SwitchListTile(
-        value: staleReminderEnabled,
-        onChanged: onToggleStaleReminder,
-        title: const Text("Gentle check-in"),
-        subtitle: Text(
-          staleReminderEnabled
-              ? "If there is no log for $staleReminderDays days"
-              : "Off",
-        ),
-        secondary: const Icon(Icons.notification_important_outlined),
-      ),
-    );
-
-    if (staleReminderEnabled) {
-      addReminderRow(
-        SettingsRow(
-          icon: Icons.text_snippet_outlined,
-          title: "Check-in reminder text",
-          value: _shortReminderPreview(staleReminderMessage),
-          onTap: onEditStaleMessage,
-        ),
-      );
-      addReminderRow(
-        SettingsRow(
-          icon: Icons.event_repeat_outlined,
-          title: "Check-in delay",
-          value: "$staleReminderDays days after the last log",
-          onTap: onPickStaleReminderDays,
-        ),
-      );
-    }
-
-    addReminderRow(
+    // 2. Daily check-in survey + time grouped together
+    addRow(
       SwitchListTile(
         value: dailySurveyEnabled,
         onChanged: onToggleDailySurvey,
-        title: const Text("Daily check-in survey"),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+        secondary: Icon(
+          Icons.quiz_outlined,
+          size: 18,
+          color: scheme.mutedText,
+        ),
+        title: const Text(
+          'Daily check-in survey',
+          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+        ),
         subtitle: Text(
           dailySurveyEnabled
-              ? "Everyday ask at ${formatSurveyTime(context)} (Yes/No directly in notification)"
-              : "Off",
+              ? 'Quick Yes/No prompt at ${formatSurveyTime(context)}'
+              : 'Off',
+          style: TextStyle(fontSize: 12, color: scheme.mutedText),
         ),
-        secondary: const Icon(Icons.quiz_outlined),
       ),
     );
-
     if (dailySurveyEnabled) {
-      addReminderRow(
+      addRow(
         SettingsRow(
           icon: Icons.access_time_outlined,
-          title: "Survey time",
+          title: 'Survey time',
           value: formatSurveyTime(context),
           onTap: onPickSurveyTime,
         ),
       );
     }
 
-    if (dailyReminderEnabled || staleReminderEnabled) {
-      addReminderRow(
+    // 3. Gentle check-in + delay + message grouped together
+    addRow(
+      SwitchListTile(
+        value: staleReminderEnabled,
+        onChanged: onToggleStaleReminder,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+        secondary: Icon(
+          Icons.event_repeat_outlined,
+          size: 18,
+          color: scheme.mutedText,
+        ),
+        title: const Text(
+          'Gentle check-in',
+          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+        ),
+        subtitle: Text(
+          staleReminderEnabled
+              ? 'After $staleReminderDays days without a log'
+              : 'Off',
+          style: TextStyle(fontSize: 12, color: scheme.mutedText),
+        ),
+      ),
+    );
+    if (staleReminderEnabled) {
+      addRow(
         SettingsRow(
-          icon: Icons.schedule_outlined,
-          title: "Reminder time",
-          value: formatReminderTime(context),
-          onTap: onPickReminderTime,
+          icon: Icons.calendar_today_outlined,
+          title: 'Check-in delay',
+          value: '$staleReminderDays days after last log',
+          onTap: onPickStaleReminderDays,
+        ),
+      );
+      addRow(
+        SettingsRow(
+          icon: Icons.edit_note_rounded,
+          title: 'Check-in message',
+          value: _shortPreview(staleReminderMessage),
+          onTap: onEditStaleMessage,
         ),
       );
     }
 
-    addReminderRow(
+    // 4. Medication reminders
+    addRow(
       SettingsRow(
         icon: Icons.medication_outlined,
-        title: "Medication reminders",
+        title: 'Medication reminders',
         value: medicationReminders.isEmpty
-            ? "Add medication times"
-            : "${medicationReminders.length} saved",
+            ? 'Add a scheduled reminder'
+            : '${medicationReminders.length} saved · tap to add',
         onTap: onAddMedicationReminder,
       ),
     );
-
     for (final reminder in medicationReminders) {
-      addReminderRow(
+      addRow(
         MedicationReminderTile(
           reminder: reminder,
           timeLabel: formatMedicationReminderTime(context, reminder),
@@ -211,6 +255,6 @@ class RemindersSection extends StatelessWidget {
       );
     }
 
-    return SettingsCard(child: Column(children: reminderRows));
+    return SettingsCard(child: Column(children: rows));
   }
 }

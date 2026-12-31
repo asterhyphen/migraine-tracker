@@ -4,6 +4,7 @@ import 'package:app_links/app_links.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/services/reminder_service.dart';
+import 'core/theme/app_motion.dart';
 import 'core/theme/app_theme.dart';
 import 'features/settings/models/app_settings.dart';
 import 'features/settings/providers/settings_provider.dart';
@@ -230,27 +231,24 @@ class _AppShellState extends ConsumerState<AppShell> {
     ref.listen(appSettingsProvider, (_, next) async {
       final appSettings = next.value;
       if (appSettings == null) return;
-      final entries =
-          ref.read(migraineEntriesProvider).value ?? const <MigraineEntry>[];
-      final anyEntryToday = await ref
-          .read(migraineEntriesProvider.notifier)
-          .anyEntryForDate(DateTime.now());
+      final notifier = ref.read(migraineEntriesProvider.notifier);
+      final allEntries = await notifier.getAllEntries();
+      final anyEntryToday = await notifier.anyEntryForDate(DateTime.now());
       ReminderService.instance.reschedule(
         settings: appSettings,
-        entries: entries,
+        entries: allEntries,
         hasLoggedToday: anyEntryToday != null,
       );
     });
     ref.listen(migraineEntriesProvider, (_, next) async {
       final appSettings = ref.read(appSettingsProvider).value;
-      final entries = next.value;
-      if (appSettings == null || entries == null) return;
-      final anyEntryToday = await ref
-          .read(migraineEntriesProvider.notifier)
-          .anyEntryForDate(DateTime.now());
+      if (appSettings == null || next.value == null) return;
+      final notifier = ref.read(migraineEntriesProvider.notifier);
+      final allEntries = await notifier.getAllEntries();
+      final anyEntryToday = await notifier.anyEntryForDate(DateTime.now());
       ReminderService.instance.reschedule(
         settings: appSettings,
-        entries: entries,
+        entries: allEntries,
         hasLoggedToday: anyEntryToday != null,
       );
     });
@@ -312,9 +310,9 @@ class _AppShellState extends ConsumerState<AppShell> {
 
     final scaffold = Scaffold(
       body: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 180),
-        switchInCurve: Curves.easeOutCubic,
-        switchOutCurve: Curves.easeInCubic,
+        duration: AppMotion.fast,
+        switchInCurve: AppMotion.curve,
+        switchOutCurve: AppMotion.exitCurve,
         transitionBuilder: (child, animation) {
           return FadeTransition(opacity: animation, child: child);
         },
@@ -327,11 +325,20 @@ class _AppShellState extends ConsumerState<AppShell> {
         currentIndex: _currentIndex,
         onTap: _onNavTap,
         items: const [
-          BottomNavigationBarItem(icon: Icon(Icons.home), label: "Home"),
-          BottomNavigationBarItem(icon: Icon(Icons.bar_chart), label: "Stats"),
           BottomNavigationBarItem(
-            icon: Icon(Icons.settings),
-            label: "Settings",
+            icon: Icon(Icons.home_outlined),
+            activeIcon: Icon(Icons.home_rounded),
+            label: 'Home',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.bar_chart_outlined),
+            activeIcon: Icon(Icons.bar_chart_rounded),
+            label: 'Stats',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.settings_outlined),
+            activeIcon: Icon(Icons.settings_rounded),
+            label: 'Settings',
           ),
         ],
       ),

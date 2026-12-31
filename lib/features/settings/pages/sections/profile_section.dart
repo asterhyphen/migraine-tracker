@@ -1,12 +1,13 @@
 import 'dart:io';
-
 import 'package:flutter/material.dart';
-
+import 'package:migraine_tracker/core/theme/app_theme.dart';
 import '../widgets/settings_card.dart';
 import '../widgets/settings_row.dart';
 
 class ProfileSection extends StatelessWidget {
-  const ProfileSection({super.key, required this.name,
+  const ProfileSection({
+    super.key,
+    required this.name,
     required this.dob,
     required this.profileImagePath,
     required this.formatDate,
@@ -26,56 +27,52 @@ class ProfileSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final hasImage =
+        profileImagePath != null && profileImagePath!.isNotEmpty;
 
-    return Column(
-      children: [
-        // Profile Header Card
-        SettingsCard(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+    return SettingsCard(
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(16),
             child: Row(
               children: [
                 InkWell(
-                  borderRadius: BorderRadius.circular(40),
+                  borderRadius: BorderRadius.circular(32),
                   onTap: onImagePick,
                   child: Stack(
                     clipBehavior: Clip.none,
                     children: [
                       CircleAvatar(
-                        radius: 32,
-                        backgroundColor: scheme.primary.withValues(alpha: 0.2),
+                        radius: 26,
+                        backgroundColor: scheme.raisedSurface,
                         backgroundImage:
-                            profileImagePath != null &&
-                                profileImagePath!.isNotEmpty
-                            ? FileImage(File(profileImagePath!))
-                            : null,
-                        child:
-                            profileImagePath == null ||
-                                profileImagePath!.isEmpty
-                            ? Text(
-                                name.isEmpty ? "?" : name[0].toUpperCase(),
+                            hasImage ? FileImage(File(profileImagePath!)) : null,
+                        child: hasImage
+                            ? null
+                            : Text(
+                                name.isEmpty ? '?' : name[0].toUpperCase(),
                                 style: TextStyle(
                                   color: scheme.primary,
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 24,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 20,
                                 ),
-                              )
-                            : null,
+                              ),
                       ),
                       Positioned(
                         right: -2,
                         bottom: -2,
                         child: Container(
-                          width: 24,
-                          height: 24,
+                          width: 20,
+                          height: 20,
                           decoration: BoxDecoration(
                             color: scheme.primary,
                             shape: BoxShape.circle,
                             border: Border.all(color: scheme.surface, width: 2),
                           ),
                           child: Icon(
-                            Icons.edit,
-                            size: 13,
+                            Icons.edit_outlined,
+                            size: 11,
                             color: scheme.onPrimary,
                           ),
                         ),
@@ -89,19 +86,21 @@ class ProfileSection extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        name.isEmpty ? "Your Profile" : name,
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(
-                              fontSize: 20,
-                              fontWeight: FontWeight.w700,
-                            ),
+                        name.isEmpty ? 'Your profile' : name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 2),
                       Text(
-                        "DOB ${formatDate(dob)}",
+                        'Born ${formatDate(dob)}',
                         style: TextStyle(
-                          fontSize: 14,
-                          color: scheme.onSurface.withValues(alpha: 0.7),
+                          fontSize: 12,
+                          color: scheme.mutedText,
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
                     ],
@@ -110,29 +109,22 @@ class ProfileSection extends StatelessWidget {
               ],
             ),
           ),
-        ),
-        const SizedBox(height: 20),
-        // Settings rows
-        SettingsCard(
-          child: Column(
-            children: [
-              SettingsRow(
-                icon: Icons.person_outline,
-                title: "Name",
-                value: name.isEmpty ? "Not set" : name,
-                onTap: onNameEdit,
-              ),
-              const Divider(height: 1),
-              SettingsRow(
-                icon: Icons.cake_outlined,
-                title: "Date of birth",
-                value: formatDate(dob),
-                onTap: onDobPick,
-              ),
-            ],
+          Divider(height: 1, indent: 16, endIndent: 16, color: scheme.hairline),
+          SettingsRow(
+            icon: Icons.person_outline_rounded,
+            title: 'Name',
+            value: name.isEmpty ? 'Not set' : name,
+            onTap: onNameEdit,
           ),
-        ),
-      ],
+          Divider(height: 1, indent: 16, endIndent: 16, color: scheme.hairline),
+          SettingsRow(
+            icon: Icons.cake_outlined,
+            title: 'Date of birth',
+            value: formatDate(dob),
+            onTap: onDobPick,
+          ),
+        ],
+      ),
     );
   }
 }

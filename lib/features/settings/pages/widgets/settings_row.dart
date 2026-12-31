@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:migraine_tracker/core/theme/app_theme.dart';
 
 class SettingsRow extends StatelessWidget {
-  const SettingsRow({super.key, required this.icon,
+  const SettingsRow({
+    super.key,
+    required this.icon,
     required this.title,
     required this.value,
     required this.onTap,
@@ -19,15 +22,28 @@ class SettingsRow extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return ListTile(
       enabled: enabled,
-      leading: Icon(icon),
-      title: Text(title),
+      dense: false,
+      minLeadingWidth: 24,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+      leading: Icon(icon, size: 18, color: scheme.mutedText),
+      title: Text(
+        title,
+        style: TextStyle(
+          fontSize: 14,
+          fontWeight: FontWeight.w500,
+          color: enabled ? scheme.onSurface : scheme.mutedText,
+        ),
+      ),
       subtitle: Text(
         value,
-        style: TextStyle(color: scheme.onSurface.withValues(alpha: 0.65)),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(fontSize: 12, color: scheme.mutedText),
       ),
       trailing: Icon(
-        Icons.chevron_right,
-        color: scheme.onSurface.withValues(alpha: 0.45),
+        Icons.chevron_right_rounded,
+        size: 18,
+        color: scheme.mutedText,
       ),
       onTap: enabled ? onTap : null,
     );

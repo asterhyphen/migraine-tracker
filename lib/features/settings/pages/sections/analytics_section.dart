@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-
+import 'package:migraine_tracker/core/theme/app_theme.dart';
 import '../widgets/settings_card.dart';
 
 class AnalyticsSection extends StatelessWidget {
@@ -15,43 +15,26 @@ class AnalyticsSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-
     return SettingsCard(
-      child: Column(
-        children: [
-          SwitchListTile(
-            value: advancedStatsEnabled,
-            onChanged: onAdvancedStatsChanged,
-            title: const Text(
-              "Advanced Pro Analytics",
-              style: TextStyle(fontWeight: FontWeight.w600),
-            ),
-            subtitle: Text(
-              advancedStatsEnabled
-                  ? "Active: Multi-trigger correlation matrix, attack periodicity intervals, day-of-week distributions, and medication risk indicators."
-                  : "Standard view: Monthly frequency, averages, painkiller rates, and calendar view.",
-              style: TextStyle(
-                fontSize: 12,
-                color: scheme.onSurface.withValues(alpha: 0.72),
-              ),
-            ),
-            secondary: Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: advancedStatsEnabled
-                    ? scheme.primary.withValues(alpha: 0.15)
-                    : scheme.onSurface.withValues(alpha: 0.08),
-              ),
-              child: Icon(
-                Icons.auto_graph_rounded,
-                color: advancedStatsEnabled
-                    ? scheme.primary
-                    : scheme.onSurface.withValues(alpha: 0.55),
-              ),
-            ),
-          ),
-        ],
+      child: SwitchListTile(
+        value: advancedStatsEnabled,
+        onChanged: onAdvancedStatsChanged,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+        title: const Text(
+          'Detailed analytics',
+          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+        ),
+        subtitle: Text(
+          advancedStatsEnabled
+              ? 'Includes periodicity, weekday patterns, correlations, and MOH tracking'
+              : 'Shows summary metrics, calendar, causes, and core charts',
+          style: TextStyle(fontSize: 12, color: scheme.mutedText),
+        ),
+        secondary: Icon(
+          Icons.insights_outlined,
+          size: 18,
+          color: advancedStatsEnabled ? scheme.primary : scheme.mutedText,
+        ),
       ),
     );
   }

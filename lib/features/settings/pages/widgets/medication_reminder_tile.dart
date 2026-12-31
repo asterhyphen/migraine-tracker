@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
-
+import 'package:migraine_tracker/core/theme/app_theme.dart';
 import 'package:migraine_tracker/features/settings/models/app_settings.dart';
 
 class MedicationReminderTile extends StatelessWidget {
-  const MedicationReminderTile({super.key, required this.reminder,
+  const MedicationReminderTile({
+    super.key,
+    required this.reminder,
     required this.timeLabel,
     required this.onChanged,
     required this.onEdit,
@@ -20,24 +22,34 @@ class MedicationReminderTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return ListTile(
+      contentPadding: const EdgeInsets.only(left: 12, right: 4),
       leading: Switch(value: reminder.enabled, onChanged: onChanged),
-      title: Text(reminder.name),
+      title: Text(
+        reminder.name,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+      ),
       subtitle: Text(
-        "${reminder.enabled ? 'Daily' : 'Off'} at $timeLabel",
-        style: TextStyle(color: scheme.onSurface.withValues(alpha: 0.65)),
+        '${reminder.enabled ? 'Daily' : 'Paused'} · $timeLabel',
+        style: TextStyle(
+          fontSize: 12,
+          color: scheme.mutedText,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
       ),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           IconButton(
-            tooltip: "Edit medication reminder",
+            tooltip: 'Edit medication reminder',
             onPressed: onEdit,
-            icon: const Icon(Icons.edit_outlined),
+            icon: Icon(Icons.edit_outlined, size: 18, color: scheme.mutedText),
           ),
           IconButton(
-            tooltip: "Delete medication reminder",
+            tooltip: 'Delete medication reminder',
             onPressed: onDelete,
-            icon: const Icon(Icons.delete_outline),
+            icon: Icon(Icons.delete_outline_rounded, size: 18, color: scheme.mutedText),
           ),
         ],
       ),

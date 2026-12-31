@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:migraine_tracker/core/theme/app_motion.dart';
+import 'package:migraine_tracker/core/theme/app_theme.dart';
 import 'package:migraine_tracker/core/utils/string_utils.dart';
 
 class CauseManagerSheet extends StatefulWidget {
@@ -27,9 +29,7 @@ class _CauseManagerSheetState extends State<CauseManagerSheet> {
     _newCauseController.addListener(_onTextChanged);
   }
 
-  void _onTextChanged() {
-    setState(() {});
-  }
+  void _onTextChanged() => setState(() {});
 
   @override
   void dispose() {
@@ -60,7 +60,7 @@ class _CauseManagerSheetState extends State<CauseManagerSheet> {
     final exists = _causes.any((c) => c.toLowerCase() == value.toLowerCase());
     if (exists) {
       setState(() {
-        _errorMessage = '"$value" is already in your causes list';
+        _errorMessage = '"$value" is already in your list';
       });
       return;
     }
@@ -79,9 +79,7 @@ class _CauseManagerSheetState extends State<CauseManagerSheet> {
 
   void _deleteCause(int index) {
     if (_causes.length <= 1) return;
-    setState(() {
-      _causes.removeAt(index);
-    });
+    setState(() => _causes.removeAt(index));
     widget.onChanged?.call(_causes);
   }
 
@@ -99,6 +97,8 @@ class _CauseManagerSheetState extends State<CauseManagerSheet> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final hasValidInput = _newCauseController.text.trim().isNotEmpty;
+
     return PopScope(
       canPop: true,
       onPopInvokedWithResult: (didPop, result) {
@@ -107,8 +107,8 @@ class _CauseManagerSheetState extends State<CauseManagerSheet> {
       },
       child: SafeArea(
         child: AnimatedPadding(
-          duration: const Duration(milliseconds: 150),
-          curve: Curves.easeOut,
+          duration: AppMotion.fast,
+          curve: AppMotion.curve,
           padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + bottomInset),
           child: ConstrainedBox(
             constraints: BoxConstraints(
@@ -121,9 +121,9 @@ class _CauseManagerSheetState extends State<CauseManagerSheet> {
                   children: [
                     Expanded(
                       child: Text(
-                        "Manage Causes",
+                        'Manage causes',
                         style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
@@ -132,123 +132,142 @@ class _CauseManagerSheetState extends State<CauseManagerSheet> {
                         _commitPendingText();
                         Navigator.of(context).pop(_causes);
                       },
-                      child: const Text("Done"),
+                      child: const Text('Done'),
                     ),
                   ],
                 ),
-                const SizedBox(height: 6),
-                Builder(
-                  builder: (context) {
-                    final hasValidInput = _newCauseController.text.trim().isNotEmpty;
-                    return Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: _newCauseController,
-                            textCapitalization: TextCapitalization.sentences,
-                            decoration: InputDecoration(
-                              labelText: "Add new cause",
-                              hintText: "e.g. Caffeine, Perfume, Noise",
-                              errorText: _errorMessage,
-                            ),
-                            onChanged: (_) {
-                              if (_errorMessage != null) {
-                                setState(() => _errorMessage = null);
-                              }
-                            },
-                            onSubmitted: hasValidInput ? (_) => _addCause() : null,
+                const SizedBox(height: 8),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _newCauseController,
+                        textCapitalization: TextCapitalization.sentences,
+                        decoration: InputDecoration(
+                          labelText: 'Add cause',
+                          hintText: 'Caffeine, perfume, bright light',
+                          errorText: _errorMessage,
+                        ),
+                        onChanged: (_) {
+                          if (_errorMessage != null) {
+                            setState(() => _errorMessage = null);
+                          }
+                        },
+                        onSubmitted: hasValidInput ? (_) => _addCause() : null,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: AnimatedOpacity(
+                        duration: AppMotion.normal,
+                        curve: AppMotion.curve,
+                        opacity: hasValidInput ? 1.0 : 0.42,
+                        child: AnimatedScale(
+                          duration: AppMotion.normal,
+                          curve: AppMotion.curve,
+                          scale: hasValidInput ? 1.0 : 0.94,
+                          child: FilledButton(
+                            onPressed: hasValidInput ? _addCause : null,
+                            child: const Text('Add'),
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        Padding(
-                          padding: const EdgeInsets.only(top: 8.0),
-                          child: AnimatedOpacity(
-                            duration: const Duration(milliseconds: 220),
-                            curve: Curves.easeInOut,
-                            opacity: hasValidInput ? 1.0 : 0.45,
-                            child: AnimatedScale(
-                              duration: const Duration(milliseconds: 220),
-                              curve: Curves.easeOutBack,
-                              scale: hasValidInput ? 1.0 : 0.92,
-                              child: FilledButton.tonal(
-                                onPressed: hasValidInput ? _addCause : null,
-                                child: const Text("Add"),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    );
-                  },
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 Flexible(
                   child: ListView.builder(
                     shrinkWrap: true,
                     itemCount: _causes.length,
-                itemBuilder: (context, index) {
-                  final cause = _causes[index];
-                  return Container(
-                    margin: const EdgeInsets.only(bottom: 8),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: scheme.onSurface.withValues(alpha: 0.12),
-                      ),
-                      color: scheme.surface.withValues(alpha: 0.8),
-                    ),
-                    child: ListTile(
-                      dense: true,
-                      leading: Text(
-                        "${index + 1}",
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: scheme.onSurface.withValues(alpha: 0.72),
+                    itemBuilder: (context, index) {
+                      final cause = _causes[index];
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: scheme.hairline),
+                          color: scheme.raisedSurface,
                         ),
-                      ),
-                      title: Text(
-                        cause,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      trailing: SizedBox(
-                        width: 120,
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            IconButton(
-                              visualDensity: VisualDensity.compact,
-                              onPressed: index == 0
-                                  ? null
-                                  : () => _moveCause(index, -1),
-                              icon: const Icon(Icons.keyboard_arrow_up),
+                        child: ListTile(
+                          dense: true,
+                          contentPadding: const EdgeInsets.only(
+                            left: 14,
+                            right: 4,
+                          ),
+                          leading: Text(
+                            '${index + 1}',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                              color: scheme.mutedText,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
                             ),
-                            IconButton(
-                              visualDensity: VisualDensity.compact,
-                              onPressed: index == _causes.length - 1
-                                  ? null
-                                  : () => _moveCause(index, 1),
-                              icon: const Icon(Icons.keyboard_arrow_down),
+                          ),
+                          title: Text(
+                            cause,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w500,
                             ),
-                            IconButton(
-                              visualDensity: VisualDensity.compact,
-                              onPressed: () => _deleteCause(index),
-                              icon: const Icon(Icons.delete_outline),
-                            ),
-                          ],
+                          ),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                visualDensity: VisualDensity.compact,
+                                tooltip: 'Move up',
+                                onPressed: index == 0
+                                    ? null
+                                    : () => _moveCause(index, -1),
+                                icon: const Icon(
+                                  Icons.keyboard_arrow_up_rounded,
+                                  size: 20,
+                                ),
+                              ),
+                              IconButton(
+                                visualDensity: VisualDensity.compact,
+                                tooltip: 'Move down',
+                                onPressed: index == _causes.length - 1
+                                    ? null
+                                    : () => _moveCause(index, 1),
+                                icon: const Icon(
+                                  Icons.keyboard_arrow_down_rounded,
+                                  size: 20,
+                                ),
+                              ),
+                              IconButton(
+                                visualDensity: VisualDensity.compact,
+                                tooltip: 'Remove cause',
+                                onPressed: _causes.length <= 1
+                                    ? null
+                                    : () => _deleteCause(index),
+                                icon: Icon(
+                                  Icons.delete_outline_rounded,
+                                  size: 18,
+                                  color: _causes.length <= 1
+                                      ? null
+                                      : scheme.mutedText,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                    ),
-                  );
-                },
-              ),
+                      );
+                    },
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
-    ),
-  ),
-);
+    );
   }
 }

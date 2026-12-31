@@ -1,13 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:migraine_tracker/core/theme/app_theme.dart';
+import 'package:migraine_tracker/core/widgets/app_snackbar.dart';
+import 'package:migraine_tracker/core/widgets/app_surface.dart';
 
 Future<void> _launchDevUrl(BuildContext context) async {
   final url = Uri.parse('https://asterhyphen.xyz');
   if (!await launchUrl(url, mode: LaunchMode.externalApplication)) {
     if (!context.mounted) return;
-    ScaffoldMessenger.of(
+    AppSnackBar.showError(
       context,
-    ).showSnackBar(const SnackBar(content: Text('Could not open the website')));
+      title: 'Link unavailable',
+      message: 'Could not open asterhyphen.xyz in a browser.',
+    );
   }
 }
 
@@ -17,97 +22,92 @@ class PrivacyPolicyPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final sections = const [
+      (
+        '1. Introduction',
+        'Migraine Tracker respects your privacy. This policy explains how information is handled inside the app.',
+      ),
+      (
+        '2. Local storage',
+        'Entries, causes, settings, and feedback remain on your device. We only receive details you choose to email directly for support.',
+      ),
+      (
+        '3. How data is used',
+        'Logged records power on-device statistics and forecasts. Your health data is never transmitted to external servers.',
+      ),
+      (
+        '4. Data sharing',
+        'We do not share personal data with third parties. Data only leaves your device if you manually export a CSV backup.',
+      ),
+      (
+        '5. Security',
+        'App data uses standard platform sandboxing on your device. Keep device locks and backups secured according to your needs.',
+      ),
+      (
+        '6. Contact',
+        'Questions about this policy can be sent to ahmed@asterhyphen.xyz.',
+      ),
+    ];
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Privacy Policy')),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Privacy Policy',
-              style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              '1. Introduction',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Welcome to Migraine Tracker. We respect your privacy and are committed to protecting your personal data. This privacy policy will inform you about how we handle your information.',
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              '2. Information We Collect',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'We collect information you provide directly to us via email, everything else that you log in the app is local to your device and cannot be accessed by us.',
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              '3. How We Use Your Information',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'We use your information to provide and improve our services and provide support. Your medical data is not shared with us and remains only on your device.',
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              '4. Data Sharing',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'We do not share your personal data with third parties. Your data remains on your device unless you choose to export it.',
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              '5. Data Security',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'We implement appropriate security measures to protect your data stored on your device.',
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              '6. Contact Us',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'If you have any questions about this Privacy Policy, please email me at ahmed@asterhyphen.xyz.',
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              'Developer Information',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 8),
-            InkWell(
-              onTap: () => _launchDevUrl(context),
-              child: Text(
-                'Developed by Ahmed Siddiqua. Tap here to visit asterhyphen.xyz',
-                style: TextStyle(
-                  color: scheme.primary,
-                  decoration: TextDecoration.underline,
+      appBar: AppBar(title: const Text('Privacy policy')),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          AppSurfaceCard(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (var i = 0; i < sections.length; i++) ...[
+                  Text(
+                    sections[i].$1,
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    sections[i].$2,
+                    style: TextStyle(
+                      fontSize: 13,
+                      height: 1.5,
+                      color: scheme.secondaryText,
+                    ),
+                  ),
+                  if (i < sections.length - 1) const SizedBox(height: 16),
+                ],
+                const SizedBox(height: 20),
+                Divider(height: 1, color: scheme.hairline),
+                const SizedBox(height: 16),
+                Text(
+                  'Developer',
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
-              ),
+                const SizedBox(height: 6),
+                InkWell(
+                  onTap: () => _launchDevUrl(context),
+                  borderRadius: BorderRadius.circular(6),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Text(
+                      'Ahmed Siddiqua · asterhyphen.xyz',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                        color: scheme.primary,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 8),
-            Text(
-              'Subtext: Click the link to open the developer\'s website.',
-              style: TextStyle(
-                fontSize: 12,
-                color: scheme.onSurface.withValues(alpha: 0.62),
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
